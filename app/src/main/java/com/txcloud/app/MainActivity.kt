@@ -258,15 +258,19 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
                         busy = true
+                        val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
                                 progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
-                                withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
+                                val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
+                                created.add(copied)
                             }
-                            onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${chosen.size} รายการ")
+                            onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${created.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
-                        } catch (e: Exception) { onMessage("คัดลอกไม่สมบูรณ์: ${e.message} ตรวจสอบไฟล์ปลายทางก่อนลองใหม่") }
-                        finally { busy = false; progressText = "" }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
+                        } finally { busy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
@@ -275,17 +279,21 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
                         busy = true
+                        val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
                                 progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
-                                withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
+                                val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
+                                created.add(copied)
                             }
                             progressText = "คัดลอกครบแล้ว กำลังลบต้นฉบับ"
-                            val removed = withContext(Dispatchers.IO) { chosen.count { it.delete() } }
-                            onMessage(if (removed == chosen.size) "ย้ายสำเร็จ ${removed} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับได้ ${removed}/${chosen.size} รายการ")
+                            val remaining = withContext(Dispatchers.IO) { chosen.filterNot { deleteDocumentRecursively(it) } }
+                            onMessage(if (remaining.isEmpty()) "ย้ายสำเร็จ ${chosen.size} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
-                        } catch (e: Exception) { onMessage("ย้ายไม่สมบูรณ์: ${e.message} ไฟล์ต้นฉบับยังคงอยู่หากยังไม่เริ่มขั้นตอนลบ") }
-                        finally { busy = false; progressText = "" }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
+                        } finally { busy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
