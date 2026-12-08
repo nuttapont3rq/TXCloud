@@ -209,24 +209,41 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 }) { Text("Share") }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
+                    else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
+                        busy = true
                         try {
-                            withContext(Dispatchers.IO) { chosen.forEach { copyDocument(context, it, otherFolder) } }
+                            withContext(Dispatchers.IO) {
+                                chosen.forEachIndexed { index, item ->
+                                    progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
+                                    copyDocument(context, item, otherFolder)
+                                }
+                            }
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${chosen.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
-                        } catch (e: Exception) { onMessage("คัดลอกไม่สำเร็จ: ${e.message}") }
+                        } catch (e: Exception) { onMessage("คัดลอกไม่สมบูรณ์: ${e.message} ตรวจสอบไฟล์ปลายทางก่อนลองใหม่") }
+                        finally { busy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
+                    else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
+                        busy = true
                         try {
-                            withContext(Dispatchers.IO) { chosen.forEach { copyDocument(context, it, otherFolder) } }
-                            val removed = chosen.count { it.delete() }
-                            onMessage("ย้ายไปอีกฝั่งแล้ว ลบต้นทาง ${removed}/${chosen.size} รายการ")
+                            withContext(Dispatchers.IO) {
+                                chosen.forEachIndexed { index, item ->
+                                    progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
+                                    copyDocument(context, item, otherFolder)
+                                }
+                            }
+                            progressText = "คัดลอกครบแล้ว กำลังลบต้นฉบับ"
+                            val removed = withContext(Dispatchers.IO) { chosen.count { it.delete() } }
+                            onMessage(if (removed == chosen.size) "ย้ายสำเร็จ ${removed} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับได้ ${removed}/${chosen.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
-                        } catch (e: Exception) { onMessage("ย้ายไม่สำเร็จ: ${e.message}") }
+                        } catch (e: Exception) { onMessage("ย้ายไม่สมบูรณ์: ${e.message} ไฟล์ต้นฉบับยังคงอยู่หากยังไม่เริ่มขั้นตอนลบ") }
+                        finally { busy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
