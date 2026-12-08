@@ -485,7 +485,7 @@ private fun TXCloudApp() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(32.dp)
+                                .height(42.dp)
                                 .background(MtBgPath)
                                 .drawBehind {
                                     drawLine(
