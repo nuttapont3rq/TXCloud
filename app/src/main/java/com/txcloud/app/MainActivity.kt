@@ -2,9 +2,6 @@ package com.txcloud.app
 
 import android.os.Bundle
 import android.net.Uri
-import java.net.HttpURLConnection
-import java.net.URL
-import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -122,14 +119,6 @@ private fun TXCloudApp() {
         }
     }
 }
-
-private data class CloudEntry(
-    val name: String,
-    val path: String,
-    val type: String,
-    val size: Long,
-    val downloadUrl: String?
-)
 
 @Composable
 private fun TelegramPane(
