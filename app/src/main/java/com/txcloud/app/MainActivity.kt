@@ -199,10 +199,10 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                 if (cutClipboard) {
                                     progressText = "กำลังลบต้นฉบับ"
                                     val remaining = withContext(Dispatchers.IO) { clip.filterNot { deleteDocumentRecursively(it) } }
-                                    onClipboardChange(emptyList())
-                                    onCutClipboardChange(false)
+                                    onClipboardChange(remaining)
+                                    onCutClipboardChange(remaining.isNotEmpty())
                                     onRefresh()
-                                    onMessage(if (remaining.isEmpty()) "ย้ายรายการสำเร็จ" else "คัดลอกสำเร็จ แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
+                                    onMessage(if (remaining.isEmpty()) "ย้ายรายการสำเร็จ" else "คัดลอกสำเร็จ เหลือต้นฉบับ ${remaining.size} รายการในคลิปบอร์ด กดวางอีกครั้งเพื่อจัดการต่อ")
                                 } else {
                                     onClipboardChange(emptyList())
                                     onCutClipboardChange(false)
