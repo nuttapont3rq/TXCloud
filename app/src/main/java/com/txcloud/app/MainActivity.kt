@@ -57,6 +57,8 @@ private fun TXCloudApp() {
     }
     var refreshKey by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    var sharedClipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var sharedCut by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
@@ -85,13 +87,13 @@ private fun TXCloudApp() {
                     onChooseFolder = null, onOpenFolder = { cloudFolder = it },
                     onGoUp = { cloudFolder?.parentFile?.let { cloudFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
-                    otherFolder = currentFolder, paneTitle = "CLOUD", paneSubtitle = "พื้นที่ภายในแอป")
+                    otherFolder = currentFolder, paneTitle = "CLOUD", paneSubtitle = "พื้นที่ภายในแอป", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it })
                 VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
                 LocalPane(Modifier.weight(1f), currentFolder, refreshKey, 
                     onChooseFolder = { folderPicker.launch(null) }, onOpenFolder = { currentFolder = it },
                     onGoUp = { currentFolder?.parentFile?.let { currentFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
-                    otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์")
+                    otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it })
             }
             if (message != null) AlertDialog(onDismissRequest = { message = null }, title = { Text("TXCloud") },
                 text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = { message = null }) { Text("ตกลง") } })
@@ -101,14 +103,12 @@ private fun TXCloudApp() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String) {
+private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String, clipboard: List<DocumentFile>, onClipboardChange: (List<DocumentFile>) -> Unit, cutClipboard: Boolean, onCutClipboardChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showCreate by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
-    var cutClipboard by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
@@ -146,27 +146,6 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     Text("เลือก ${selected.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { selected = entries.map { it.uri.toString() }.toSet() }) { Text("ทั้งหมด") }
                     TextButton(onClick = { if (selected.isNotEmpty()) showMenu = true }) { Text("จัดการ") }
-                    TextButton(onClick = {
-                        val clip = clipboard
-                        scope.launch {
-                            busy = true; progressText = "กำลังวางรายการ 0/${clip.size}"
-                            try {
-                                clip.forEachIndexed { index, item ->
-                                    progressText = "กำลังวางรายการ ${index + 1}/${clip.size}: ${item.name}"
-                                    withContext(Dispatchers.IO) {
-                                        copyDocument(context, item, currentFolder ?: error("เลือกโฟลเดอร์ก่อน"))
-                                    }
-                                }
-                                if (cutClipboard) withContext(Dispatchers.IO) {
-                                    clip.forEach { if (!it.delete()) error("คัดลอกแล้ว แต่ลบต้นฉบับไม่ได้: \${it.name}") }
-                                }
-                                clipboard = emptyList(); cutClipboard = false
-                                selected = emptySet(); selectionMode = false; onRefresh()
-                                onMessage("วางรายการสำเร็จ")
-                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: \${e.message}") }
-                            finally { busy = false; progressText = "" }
-                        }
-                    }, enabled = clipboard.isNotEmpty() && currentFolder != null && !busy) { Text("วาง") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
             }
@@ -229,8 +208,8 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         text = { Text("กดค้างเพื่อเลือกหลายไฟล์ แล้วเลือกคำสั่งที่ต้องการ") },
         confirmButton = {
             Column {
-                TextButton(onClick = { clipboard = chosen; cutClipboard = false; showMenu = false; onMessage("คัดลอกไว้ในคลิปบอร์ดแล้ว") }) { Text("Copy") }
-                TextButton(onClick = { clipboard = chosen; cutClipboard = true; showMenu = false; onMessage("เลือกย้ายแล้ว กดวางในตำแหน่งปลายทาง") }) { Text("Cut") }
+                TextButton(onClick = { onClipboardChange(chosen); onCutClipboardChange(false); showMenu = false; onMessage("คัดลอกไว้ในคลิปบอร์ดแล้ว") }) { Text("Copy") }
+                TextButton(onClick = { onClipboardChange(chosen); onCutClipboardChange(true); showMenu = false; onMessage("เลือกย้ายแล้ว กดวางในตำแหน่งปลายทาง") }) { Text("Cut") }
                 TextButton(onClick = {
                     if (chosen.size == 1) shareDocument(context, chosen.first()) else onMessage("แชร์ได้ครั้งละ 1 รายการ")
                     showMenu = false
