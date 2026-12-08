@@ -116,6 +116,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var showRename by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<List<DocumentFile>?>(null) }
     val entries = remember(currentFolder, refreshKey) { currentFolder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase() })?.toList().orEmpty() }
     val chosen = entries.filter { it.uri.toString() in selected }
     Card(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.large,
@@ -180,7 +181,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     val key = file.uri.toString()
                     val isSelected = key in selected
                     Row(Modifier.fillMaxWidth().combinedClickable(
-                        onClick = { if (selectionMode) selected = if (isSelected) selected - key else selected + key else if (file.isDirectory) onOpenFolder(file) else { selected = setOf(key); selectionMode = true } },
+                        onClick = { if (selectionMode) selected = if (isSelected) selected - key else selected + key else if (file.isDirectory) onOpenFolder(file) else openDocument(context, file) },
                         onLongClick = { selectionMode = true; selected = selected + key; showMenu = true }
                     ).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.FolderOpen, contentDescription = null)
@@ -259,16 +260,32 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     else { renameTarget = chosen.first(); renameValue = chosen.first().name.orEmpty(); showRename = true }
                     showMenu = false
                 }) { Text("Rename") }
-                TextButton(onClick = {
-                    val count = chosen.count { it.delete() }; onMessage("ลบแล้ว $count/${chosen.size} รายการ"); onRefresh()
-                    selected = emptySet(); selectionMode = false; showMenu = false
-                }) { Text("Delete") }
+                TextButton(onClick = { pendingDelete = chosen; showMenu = false }) { Text("Delete") }
                 TextButton(onClick = {
                     onMessage(chosen.joinToString("\n") { (it.name ?: "ไม่มีชื่อ") + " • " + if (it.isDirectory) "โฟลเดอร์" else formatSize(it.length()) }); showMenu = false
                 }) { Text("Properties") }
             }
         },
         dismissButton = { TextButton(onClick = { showMenu = false }) { Text("ปิด") } }
+    )
+    if (pendingDelete != null) AlertDialog(
+        onDismissRequest = { pendingDelete = null },
+        title = { Text("ยืนยันการลบ") },
+        text = { Text("ต้องการลบ ${pendingDelete!!.size} รายการใช่หรือไม่?") },
+        confirmButton = {
+            TextButton(onClick = {
+                val itemsToDelete = pendingDelete.orEmpty()
+                scope.launch {
+                    try {
+                        val removed = withContext(Dispatchers.IO) { itemsToDelete.count { it.delete() } }
+                        onMessage("ลบแล้ว $removed/${itemsToDelete.size} รายการ")
+                        selected = emptySet(); selectionMode = false; onRefresh()
+                    } catch (e: Exception) { onMessage("ลบไม่สำเร็จ: ${e.message}") }
+                }
+                pendingDelete = null
+            }) { Text("ลบ") }
+        },
+        dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("ยกเลิก") } }
     )
     if (showCreate) AlertDialog(onDismissRequest = { showCreate = false }, title = { Text("สร้างโฟลเดอร์") },
         text = { OutlinedTextField(value = createName, onValueChange = { createName = it }, label = { Text("ชื่อโฟลเดอร์") }, singleLine = true) },
@@ -344,6 +361,16 @@ private fun unzipDocument(context: android.content.Context, archive: DocumentFil
         }
     }
     return count
+}
+
+private fun openDocument(context: android.content.Context, file: DocumentFile) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(file.uri, file.type ?: "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "เปิดด้วย"))
+    } catch (_: Exception) { }
 }
 
 private fun shareDocument(context: android.content.Context, file: DocumentFile) {
