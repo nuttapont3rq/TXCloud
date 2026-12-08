@@ -272,7 +272,7 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Cloud,
-                            label = "TXCloud Drive (Right Pane)",
+                            label = "TXCloud Drive (Left Pane)",
                             active = activePane == 1,
                             onClick = {
                                 activePane = 1
@@ -282,7 +282,7 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Smartphone,
-                            label = "Internal Storage (/sdcard)",
+                            label = "Internal Storage (Right Pane)",
                             active = activePane == 0,
                             onClick = {
                                 activePane = 0
@@ -386,7 +386,7 @@ private fun TXCloudApp() {
                                         fontWeight = FontWeight.SemiBold,
                                         lineHeight = 18.sp
                                     )
-                                    val sideText = if (activePane == 0) "Left pane (L)" else "Right pane (C)"
+                                    val sideText = if (activePane == 0) "Right pane (L)" else "Left pane (C)"
                                     val subText = if (activeSelectedCount > 0) "$sideText • $activeSelectedCount selected"
                                     else "$sideText • Ready"
                                     Text(
@@ -494,7 +494,16 @@ private fun TXCloudApp() {
                                     )
                                 }
                         ) {
-                            // Left Path Segment (L:)
+                            // Left Path Segment (C:)
+                            PathBarSegment(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                badge = "C:",
+                                pathText = buildDisplayPath(rightFolder, "/TXCloud/Root"),
+                                isActive = activePane == 1,
+                                onClick = { activePane = 1 }
+                            )                            // Right Path Segment (L:)
                             PathBarSegment(
                                 modifier = Modifier
                                     .weight(1f)
@@ -516,16 +525,7 @@ private fun TXCloudApp() {
                                 }
                             )
 
-                            // Right Path Segment (C:)
-                            PathBarSegment(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                badge = "C:",
-                                pathText = buildDisplayPath(rightFolder, "/TXCloud/Root"),
-                                isActive = activePane == 1,
-                                onClick = { activePane = 1 }
-                            )
+
                         }
 
                         // Transfer / Clipboard Status Strip (only visible when active)
@@ -695,57 +695,7 @@ private fun TXCloudApp() {
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    // Left Pane (Local)
-                    MtFilePane(
-                        modifier = Modifier
-                            .weight(1f, fill = true)
-                            .fillMaxHeight(),
-                        isActive = activePane == 0,
-                        currentFolder = leftFolder,
-                        canGoUp = leftFolder?.parentFile != null,
-                        files = leftFiles,
-                        selectedUris = leftSelected,
-                        searchQuery = searchQuery,
-                        sortMode = sortMode,
-                        emptyHint = "Tap to choose a folder\non this device (/sdcard)",
-                        onPaneFocus = { activePane = 0 },
-                        onEmptyAction = { folderPicker.launch(null) },
-                        onGoUp = {
-                            activePane = 0
-                            leftFolder?.parentFile?.let {
-                                leftFolder = it
-                                leftSelected = emptySet()
-                            }
-                        },
-                        onOpenFolder = { folder ->
-                            activePane = 0
-                            leftFolder = folder
-                            leftSelected = emptySet()
-                        },
-                        onOpenFile = { file ->
-                            activePane = 0
-                            openDocument(context, file)
-                        },
-                        onToggleSelect = { uriKey ->
-                            activePane = 0
-                            leftSelected = if (uriKey in leftSelected) leftSelected - uriKey else leftSelected + uriKey
-                        },
-                        onLongPressFile = { uriKey ->
-                            activePane = 0
-                            leftSelected = leftSelected + uriKey
-                            showActionDialog = true
-                        }
-                    )
-
-                    // Fixed center divider keeps both panes exactly equal in width.
-                    Spacer(
-                        modifier = Modifier
-                            .width(0.5.dp)
-                            .fillMaxHeight()
-                            .background(MtBorder)
-                    )
-
-                    // Right Pane (TXCloud)
+                    // Left Pane (TXCloud)
                     MtFilePane(
                         modifier = Modifier
                             .weight(1f, fill = true)
@@ -791,7 +741,57 @@ private fun TXCloudApp() {
                             rightSelected = rightSelected + uriKey
                             showActionDialog = true
                         }
+                    )                    // Fixed center divider keeps both panes exactly equal in width.
+                    Spacer(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .fillMaxHeight()
+                            .background(MtBorder)
                     )
+
+                    // Right Pane (Local)
+                    MtFilePane(
+                        modifier = Modifier
+                            .weight(1f, fill = true)
+                            .fillMaxHeight(),
+                        isActive = activePane == 0,
+                        currentFolder = leftFolder,
+                        canGoUp = leftFolder?.parentFile != null,
+                        files = leftFiles,
+                        selectedUris = leftSelected,
+                        searchQuery = searchQuery,
+                        sortMode = sortMode,
+                        emptyHint = "Tap to choose a folder\non this device (/sdcard)",
+                        onPaneFocus = { activePane = 0 },
+                        onEmptyAction = { folderPicker.launch(null) },
+                        onGoUp = {
+                            activePane = 0
+                            leftFolder?.parentFile?.let {
+                                leftFolder = it
+                                leftSelected = emptySet()
+                            }
+                        },
+                        onOpenFolder = { folder ->
+                            activePane = 0
+                            leftFolder = folder
+                            leftSelected = emptySet()
+                        },
+                        onOpenFile = { file ->
+                            activePane = 0
+                            openDocument(context, file)
+                        },
+                        onToggleSelect = { uriKey ->
+                            activePane = 0
+                            leftSelected = if (uriKey in leftSelected) leftSelected - uriKey else leftSelected + uriKey
+                        },
+                        onLongPressFile = { uriKey ->
+                            activePane = 0
+                            leftSelected = leftSelected + uriKey
+                            showActionDialog = true
+                        }
+                    )
+
+
                 }
             }
         }
