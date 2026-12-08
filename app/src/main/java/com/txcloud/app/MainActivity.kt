@@ -49,6 +49,8 @@ private fun TXCloudApp() {
     var currentFolder by remember { mutableStateOf<DocumentFile?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    val telegramController = remember { TelegramClientController(context) }
+    var showTelegramDialog by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -71,6 +73,9 @@ private fun TXCloudApp() {
                 TopAppBar(
                     title = { Text("TXCloud", fontWeight = FontWeight.Bold) },
                     actions = {
+                        TextButton(onClick = { showTelegramDialog = true }) {
+                            Text("Telegram")
+                        }
                         IconButton(onClick = { refreshKey++ }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                         }
@@ -98,6 +103,12 @@ private fun TXCloudApp() {
                     },
                     onRefresh = { refreshKey++ },
                     onMessage = { message = it }
+                )
+            }
+            if (showTelegramDialog) {
+                TelegramConnectDialog(
+                    controller = telegramController,
+                    onDismiss = { showTelegramDialog = false }
                 )
             }
             if (message != null) {
