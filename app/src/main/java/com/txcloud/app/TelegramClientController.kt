@@ -1,175 +1,94 @@
 package com.txcloud.app
-
 import android.content.Context
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import org.drinkless.tdlib.TdApi
 import io.github.tdlibandroid.ktx.TdClient
 
-/**
- * Owns the user-account TDLib session. Credentials and login codes are supplied
- * at runtime and are never written to source control or Android logs.
- */
 class TelegramClientController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var client: TdClient? = null
-
     private val _stage = MutableStateFlow("NOT_CONFIGURED")
     val stage: StateFlow<String> = _stage.asStateFlow()
-
     private val _status = MutableStateFlow("ยังไม่ได้เชื่อมต่อ Telegram")
     val status: StateFlow<String> = _status.asStateFlow()
-
     data class ChatItem(val id: Long, val title: String)
+    data class ChatFileItem(val messageId: Long, val fileId: Int, val name: String, val size: Long, val kind: String)
     private val _chats = MutableStateFlow<List<ChatItem>>(emptyList())
     val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
     private val _selectedChatId = MutableStateFlow<Long?>(null)
     val selectedChatId: StateFlow<Long?> = _selectedChatId.asStateFlow()
+    private val _files = MutableStateFlow<List<ChatFileItem>>(emptyList())
+    val files: StateFlow<List<ChatFileItem>> = _files.asStateFlow()
+    private val _loadingFiles = MutableStateFlow(false)
+    val loadingFiles: StateFlow<Boolean> = _loadingFiles.asStateFlow()
 
     fun connect(apiId: Int, apiHash: String) {
-        if (apiId <= 0 || apiHash.isBlank()) {
-            _stage.value = "NOT_CONFIGURED"
-            _status.value = "กรุณาตรวจสอบ API ID และ API Hash"
-            return
-        }
+        if (apiId <= 0 || apiHash.isBlank()) { _stage.value = "NOT_CONFIGURED"; _status.value = "กรุณาตรวจสอบ API ID และ API Hash"; return }
         if (client != null) return
-
         scope.launch {
             try {
                 _stage.value = "INITIALIZING"
-                _status.value = "กำลังเริ่ม Telegram Client..."
                 System.loadLibrary("tdjni")
-                val td = TdClient(
-                    filesDir = File(appContext.filesDir, "tdlib").absolutePath,
-                    apiId = apiId,
-                    apiHash = apiHash,
-                    verbosityLevel = 1
-                )
+                val td = TdClient(filesDir = File(appContext.filesDir, "tdlib").absolutePath, apiId = apiId, apiHash = apiHash, verbosityLevel = 1)
                 client = td
-                // Subscribe before init: TDLib updates use a hot flow without replay.
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     td.updates.collect { update ->
-                    if (update is TdApi.UpdateAuthorizationState) {
-                        when (update.authorizationState) {
-                            is TdApi.AuthorizationStateWaitTdlibParameters -> {
-                                _status.value = "กำลังตั้งค่า Telegram..."
-                            }
-                            is TdApi.AuthorizationStateWaitPhoneNumber -> {
-                                _stage.value = "PHONE"
-                                _status.value = "กรอกหมายเลขโทรศัพท์ Telegram"
-                            }
-                            is TdApi.AuthorizationStateWaitCode -> {
-                                _stage.value = "CODE"
-                                _status.value = "กรอกรหัสยืนยันที่ Telegram ส่งให้"
-                            }
-                            is TdApi.AuthorizationStateWaitPassword -> {
-                                _stage.value = "PASSWORD"
-                                _status.value = "บัญชีนี้เปิดการยืนยันสองขั้นตอน"
-                            }
-                            is TdApi.AuthorizationStateReady -> {
-                                _stage.value = "READY"
-                                _status.value = "เชื่อมต่อ Telegram สำเร็จ กำลังโหลดห้องแชต..."
-                                scope.launch { loadChats(td) }
-                            }
-                            is TdApi.AuthorizationStateLoggingOut,
-                            is TdApi.AuthorizationStateClosing,
-                            is TdApi.AuthorizationStateClosed -> {
-                                _stage.value = "CLOSED"
-                                _status.value = "Telegram Client ปิดการเชื่อมต่อ"
-                            }
+                        if (update is TdApi.UpdateAuthorizationState) when (update.authorizationState) {
+                            is TdApi.AuthorizationStateWaitTdlibParameters -> _status.value = "กำลังตั้งค่า Telegram..."
+                            is TdApi.AuthorizationStateWaitPhoneNumber -> { _stage.value = "PHONE"; _status.value = "กรอกหมายเลขโทรศัพท์ Telegram" }
+                            is TdApi.AuthorizationStateWaitCode -> { _stage.value = "CODE"; _status.value = "กรอกรหัสยืนยันที่ Telegram ส่งให้" }
+                            is TdApi.AuthorizationStateWaitPassword -> { _stage.value = "PASSWORD"; _status.value = "บัญชีนี้เปิดการยืนยันสองขั้นตอน" }
+                            is TdApi.AuthorizationStateReady -> { _stage.value = "READY"; _status.value = "กำลังค้นหาห้องที่คุณเป็นเจ้าของ..."; scope.launch { loadOwnedChats(td) } }
+                            is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosing, is TdApi.AuthorizationStateClosed -> { _stage.value = "CLOSED"; _status.value = "Telegram Client ปิดการเชื่อมต่อ" }
                         }
-                    }
                     }
                 }
                 td.init()
-            } catch (_: Exception) {
-                _stage.value = "ERROR"
-                _status.value = "เริ่ม Telegram ไม่สำเร็จ ตรวจสอบการตั้งค่าและอินเทอร์เน็ต"
-                client = null
-            }
+            } catch (_: Exception) { _stage.value = "ERROR"; _status.value = "เริ่ม Telegram ไม่สำเร็จ ตรวจสอบการตั้งค่าและอินเทอร์เน็ต"; client = null }
         }
     }
 
-
-    private suspend fun loadChats(td: TdClient) {
+    private suspend fun loadOwnedChats(td: TdClient) {
         try {
-            val result = td.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
-            val loaded = mutableListOf<ChatItem>()
-            for (id in result.chatIds) {
-                try {
-                    val chat = td.send(TdApi.GetChat(id))
-                    loaded.add(ChatItem(chat.id, chat.title))
-                } catch (_: Exception) {
-                    // Skip a chat that could not be fetched; continue loading others.
-                }
+            val me = td.send(TdApi.GetMe())
+            val result = td.send(TdApi.GetChats(TdApi.ChatListMain(), 200))
+            val owned = mutableListOf<ChatItem>()
+            for (id in result.chatIds) try {
+                val chat = td.send(TdApi.GetChat(id))
+                if (chat.type !is TdApi.ChatTypeBasicGroup && chat.type !is TdApi.ChatTypeSupergroup) continue
+                val member = td.send(TdApi.GetChatMember(id, TdApi.MessageSenderUser(me.id)))
+                if (member.status is TdApi.ChatMemberStatusCreator) owned.add(ChatItem(chat.id, chat.title))
+            } catch (_: Exception) { }
+            _chats.value = owned
+            _status.value = if (owned.isEmpty()) "เข้าสู่ระบบแล้ว แต่ไม่พบกลุ่มหรือช่องที่บัญชีนี้เป็นเจ้าของ" else "พบห้องที่คุณเป็นเจ้าของ " + owned.size + " ห้อง"
+        } catch (_: Exception) { _status.value = "เข้าสู่ระบบแล้ว แต่ตรวจสอบเจ้าของห้องไม่สำเร็จ" }
+    }
+    fun refreshChats() { val td = client ?: return; scope.launch { loadOwnedChats(td) } }
+    fun selectChat(chatId: Long) { _selectedChatId.value = chatId; _files.value = emptyList(); val td = client ?: return; scope.launch { loadChatFiles(td, chatId) } }
+    fun refreshFiles() { val id = _selectedChatId.value ?: return; val td = client ?: return; scope.launch { loadChatFiles(td, id) } }
+
+    private suspend fun loadChatFiles(td: TdClient, chatId: Long) {
+        _loadingFiles.value = true
+        try {
+            val history = td.send(TdApi.GetChatHistory(chatId, 0, 0, 100, false))
+            val found = mutableListOf<ChatFileItem>()
+            for (m in history.messages) when (val c = m.content) {
+                is TdApi.MessageDocument -> found.add(ChatFileItem(m.id, c.document.document.id, c.document.fileName, c.document.document.size.toLong(), "ไฟล์"))
+                is TdApi.MessageVideo -> found.add(ChatFileItem(m.id, c.video.video.id, c.video.fileName.ifBlank { "video_" + m.id + ".mp4" }, c.video.video.size.toLong(), "วิดีโอ"))
+                is TdApi.MessageAudio -> found.add(ChatFileItem(m.id, c.audio.audio.id, c.audio.fileName.ifBlank { "audio_" + m.id }, c.audio.audio.size.toLong(), "เสียง"))
+                is TdApi.MessageAnimation -> found.add(ChatFileItem(m.id, c.animation.animation.id, c.animation.fileName.ifBlank { "animation_" + m.id }, c.animation.animation.size.toLong(), "ภาพเคลื่อนไหว"))
+                is TdApi.MessagePhoto -> { val f = c.photo.sizes.lastOrNull()?.photo; if (f != null) found.add(ChatFileItem(m.id, f.id, "photo_" + m.id + ".jpg", f.size.toLong(), "รูปภาพ")) }
             }
-            _chats.value = loaded
-            _status.value = if (loaded.isEmpty()) {
-                "เชื่อมต่อแล้ว แต่ยังไม่พบห้องแชตในรายการหลัก"
-            } else {
-                "โหลดห้องแชตแล้ว ${loaded.size} ห้อง"
-            }
-        } catch (_: Exception) {
-            _status.value = "เชื่อมต่อแล้ว แต่โหลดรายการห้องแชตไม่สำเร็จ"
-        }
+            _files.value = found
+            _status.value = "พบไฟล์ในห้องนี้ " + found.size + " รายการ"
+        } catch (_: Exception) { _files.value = emptyList(); _status.value = "โหลดรายการไฟล์จากห้องนี้ไม่สำเร็จ" }
+        finally { _loadingFiles.value = false }
     }
-
-    fun refreshChats() {
-        val td = client ?: return
-        scope.launch { loadChats(td) }
-    }
-
-    fun selectChat(chatId: Long) {
-        _selectedChatId.value = chatId
-    }
-
-    fun submitPhone(phone: String) {
-        val td = client ?: return
-        scope.launch {
-            try {
-                td.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
-            } catch (_: Exception) {
-                _status.value = "ส่งหมายเลขไม่สำเร็จ กรุณาตรวจสอบหมายเลข"
-            }
-        }
-    }
-
-    fun submitCode(code: String) {
-        val td = client ?: return
-        scope.launch {
-            try {
-                td.send(TdApi.CheckAuthenticationCode(code.trim()))
-            } catch (_: Exception) {
-                _status.value = "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่"
-            }
-        }
-    }
-
-    fun submitPassword(password: String) {
-        val td = client ?: return
-        scope.launch {
-            try {
-                td.send(TdApi.CheckAuthenticationPassword(password))
-            } catch (_: Exception) {
-                _status.value = "รหัสผ่านยืนยันสองขั้นตอนไม่ถูกต้อง"
-            }
-        }
-    }
-
-    fun close() {
-        scope.launch {
-            try { client?.close() } catch (_: Exception) { }
-            client = null
-            _stage.value = "CLOSED"
-            _status.value = "ตัดการเชื่อมต่อ Telegram แล้ว"
-        }
-    }
+    fun submitPhone(phone: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) } catch (_: Exception) { _status.value = "ส่งหมายเลขไม่สำเร็จ กรุณาตรวจสอบหมายเลข" } } }
+    fun submitCode(code: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.CheckAuthenticationCode(code.trim())) } catch (_: Exception) { _status.value = "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่" } } }
+    fun submitPassword(password: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.CheckAuthenticationPassword(password)) } catch (_: Exception) { _status.value = "รหัสผ่านยืนยันสองขั้นตอนไม่ถูกต้อง" } } }
+    fun close() { scope.launch { try { client?.close() } catch (_: Exception) { }; client = null; _chats.value = emptyList(); _files.value = emptyList(); _selectedChatId.value = null; _stage.value = "CLOSED"; _status.value = "ตัดการเชื่อมต่อ Telegram แล้ว" } }
 }
