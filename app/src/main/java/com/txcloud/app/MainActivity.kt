@@ -94,7 +94,7 @@ private fun TXCloudApp() {
                     onChooseFolder = { folderPicker.launch(null) }, onOpenFolder = { currentFolder = it },
                     onGoUp = { currentFolder?.parentFile?.let { currentFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
-                    otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it })
+                    otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it }, transferBusy = transferBusy, onTransferBusyChange = { transferBusy = it })
             }
             if (message != null) AlertDialog(onDismissRequest = { message = null }, title = { Text("TXCloud") },
                 text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = { message = null }) { Text("ตกลง") } })
