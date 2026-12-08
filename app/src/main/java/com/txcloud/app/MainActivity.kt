@@ -95,7 +95,7 @@ private fun TXCloudApp() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, controller: TelegramClientController?, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String) {
+private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showCreate by remember { mutableStateOf(false) }
@@ -139,7 +139,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 }
             }
             HorizontalDivider()
-            if (currentFolder == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("เลือกโฟลเดอร์เพื่อเริ่มใช้งาน") }
+            if (currentFolder == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (paneTitle == "CLOUD") "พื้นที่ภายในแอป" else "เลือกโฟลเดอร์เพื่อเริ่มใช้งาน") }
             else LazyColumn(Modifier.weight(1f)) {
                 items(entries, key = { it.uri.toString() }) { file ->
                     val key = file.uri.toString()
@@ -166,19 +166,28 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         confirmButton = {
             Column {
                 TextButton(onClick = {
-                    val chatId = selectedChatId
-                    if (chatId == null) onMessage("เลือกห้อง Telegram ในช่อง Cloud ก่อน")
+                    if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else scope.launch {
                         try {
-                            val staged = withContext(Dispatchers.IO) {
-                                chosen.map { item -> if (item.isDirectory) LocalFileTransfer.zipFolder(context, item) else LocalFileTransfer.copyToCache(context, item.uri, item.name ?: "upload_file") }
-                            }
-                            controller.uploadFiles(chatId, staged)
-                            onMessage("เริ่มอัปโหลด ${staged.size} รายการไปยัง Telegram")
-                        } catch (e: Exception) { onMessage("เตรียมไฟล์ไม่สำเร็จ: ${e.message}") }
+                            withContext(Dispatchers.IO) { chosen.forEach { copyDocument(context, it, otherFolder) } }
+                            onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${chosen.size} รายการ")
+                            selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: Exception) { onMessage("คัดลอกไม่สำเร็จ: ${e.message}") }
                     }
-                    showMenu = false; selected = emptySet(); selectionMode = false
-                }) { Text("อัปโหลดไปยัง Telegram") }
+                    showMenu = false
+                }) { Text("คัดลอกไปอีกฝั่ง") }
+                TextButton(onClick = {
+                    if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
+                    else scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { chosen.forEach { copyDocument(context, it, otherFolder) } }
+                            val removed = chosen.count { it.delete() }
+                            onMessage("ย้ายไปอีกฝั่งแล้ว ลบต้นทาง ${removed}/${chosen.size} รายการ")
+                            selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: Exception) { onMessage("ย้ายไม่สำเร็จ: ${e.message}") }
+                    }
+                    showMenu = false
+                }) { Text("ย้ายไปอีกฝั่ง") }
                 TextButton(onClick = {
                     if (currentFolder == null) onMessage("ไม่พบโฟลเดอร์ปัจจุบัน")
                     else scope.launch { try {
@@ -217,6 +226,30 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         text = { OutlinedTextField(value = renameValue, onValueChange = { renameValue = it }, label = { Text("ชื่อใหม่") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { val ok = renameValue.isNotBlank() && !renameValue.contains("/") && renameTarget?.renameTo(renameValue.trim()) == true; onMessage(if (ok) "เปลี่ยนชื่อสำเร็จ" else "เปลี่ยนชื่อไม่สำเร็จ"); showRename = false; onRefresh() }) { Text("บันทึก") } },
         dismissButton = { TextButton(onClick = { showRename = false }) { Text("ยกเลิก") } })
+}
+
+private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile) {
+    val name = source.name ?: "item"
+    if (source.isDirectory) {
+        val target = destination.createDirectory(name) ?: error("สร้างโฟลเดอร์ไม่ได้: $name")
+        source.listFiles().forEach { copyDocument(context, it, target) }
+    } else {
+        val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("สร้างไฟล์ไม่ได้: $name")
+        val input = context.contentResolver.openInputStream(source.uri) ?: error("อ่านไฟล์ไม่ได้: $name")
+        val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
+        input.use { src -> output.use { dst -> src.copyTo(dst) } }
+    }
+}
+
+private fun shareDocument(context: android.content.Context, file: DocumentFile) {
+    try {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = file.type ?: "*/*"
+            putExtra(Intent.EXTRA_STREAM, file.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "แชร์ไฟล์"))
+    } catch (_: Exception) { }
 }
 
 private fun formatSize(bytes: Long): String = when {
