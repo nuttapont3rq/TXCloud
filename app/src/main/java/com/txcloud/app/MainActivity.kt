@@ -183,7 +183,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         val clip = clipboard
                         if (currentFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางก่อน")
                         else if (!transferBusy) scope.launch {
-                            transferBusy = true
+                            onTransferBusyChange(true)
                             try {
                                 val created = mutableListOf<DocumentFile>()
                                 try {
@@ -210,7 +210,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                     onMessage("คัดลอก ${created.size} รายการสำเร็จ")
                                 }
                             } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
-                            finally { transferBusy = false; progressText = "" }
+                            finally { onTransferBusyChange(false); progressText = "" }
                         }
                     }, enabled = currentFolder != null && !transferBusy) { Text("วางที่นี่") }
                     TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !transferBusy) { Text("ล้าง") }
@@ -257,7 +257,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
-                        transferBusy = true
+                        onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
@@ -270,7 +270,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
-                        } finally { transferBusy = false; progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = "" }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
@@ -278,7 +278,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
-                        transferBusy = true
+                        onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
@@ -293,7 +293,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
-                        } finally { transferBusy = false; progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = "" }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
