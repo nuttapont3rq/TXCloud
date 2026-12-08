@@ -371,7 +371,7 @@ private fun TXCloudApp() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.offset(y = 25.dp),
+                                modifier = Modifier.offset(y = 26.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Hamburger menu button
@@ -404,7 +404,7 @@ private fun TXCloudApp() {
                             }
 
                             Row(
-                                modifier = Modifier.offset(y = 25.dp),
+                                modifier = Modifier.offset(y = 26.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 CompactTopIconButton(
