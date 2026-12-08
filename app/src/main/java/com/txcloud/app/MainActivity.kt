@@ -33,6 +33,7 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -204,7 +205,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                         created.add(copied)
                                     }
                                 } catch (e: Exception) {
-                                    withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                                    withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                                     throw e
                                 }
                                 if (cutClipboard) {
@@ -277,7 +278,6 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         try {
                             chosen.forEachIndexed { index, item ->
                                 currentCoroutineContext().ensureActive()
-                                currentCoroutineContext().ensureActive()
                                 progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
@@ -285,10 +285,10 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${created.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
                         } catch (e: CancellationException) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ยกเลิกแล้ว รายการต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
                         } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
                     }
@@ -297,11 +297,12 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
-                    else scope.launch {
+                    else transferJob = scope.launch {
                         onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
+                                currentCoroutineContext().ensureActive()
                                 progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
@@ -311,10 +312,10 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                             onMessage(if (remaining.isEmpty()) "ย้ายสำเร็จ ${chosen.size} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
                         } catch (e: CancellationException) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ยกเลิกการย้ายแล้ว ต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
                         } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
                     }
