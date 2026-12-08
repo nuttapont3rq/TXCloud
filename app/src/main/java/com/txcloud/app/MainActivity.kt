@@ -101,6 +101,8 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var showCreate by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var cutClipboard by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
@@ -135,6 +137,18 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     Text("เลือก ${selected.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { selected = entries.map { it.uri.toString() }.toSet() }) { Text("ทั้งหมด") }
                     TextButton(onClick = { if (selected.isNotEmpty()) showMenu = true }) { Text("จัดการ") }
+                    TextButton(onClick = {
+                        val clip = clipboard
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { clip.forEach { copyDocument(context, it, currentFolder ?: error("เลือกโฟลเดอร์ก่อน")) } }
+                                if (cutClipboard) withContext(Dispatchers.IO) { clip.forEach { it.delete() } }
+                                clipboard = emptyList(); cutClipboard = false
+                                selected = emptySet(); selectionMode = false; onRefresh()
+                                onMessage("วางรายการสำเร็จ")
+                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message}") }
+                        }
+                    }, enabled = clipboard.isNotEmpty() && currentFolder != null) { Text("วาง") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
             }
@@ -165,6 +179,23 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         text = { Text("กดค้างเพื่อเลือกหลายไฟล์ แล้วเลือกคำสั่งที่ต้องการ") },
         confirmButton = {
             Column {
+                TextButton(onClick = { clipboard = chosen; cutClipboard = false; showMenu = false; onMessage("คัดลอกไว้ในคลิปบอร์ดแล้ว") }) { Text("Copy") }
+                TextButton(onClick = { clipboard = chosen; cutClipboard = true; showMenu = false; onMessage("เลือกย้ายแล้ว กดวางในตำแหน่งปลายทาง") }) { Text("Cut") }
+                TextButton(onClick = {
+                    if (chosen.size == 1) shareDocument(context, chosen.first()) else onMessage("แชร์ได้ครั้งละ 1 รายการ")
+                    showMenu = false
+                }) { Text("Share") }
+                if (chosen.size == 1 && chosen.first().name?.lowercase()?.endsWith(".zip") == true) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            try {
+                                val count = withContext(Dispatchers.IO) { unzipDocument(context, chosen.first(), currentFolder ?: error("ไม่พบโฟลเดอร์")) }
+                                onMessage("แตก ZIP สำเร็จ $count ไฟล์"); onRefresh()
+                            } catch (e: Exception) { onMessage("แตก ZIP ไม่สำเร็จ: ${e.message}") }
+                        }
+                        showMenu = false
+                    }) { Text("Extract ZIP ที่นี่") }
+                }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else scope.launch {
@@ -239,6 +270,37 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
         val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
         input.use { src -> output.use { dst -> src.copyTo(dst) } }
     }
+}
+
+private fun unzipDocument(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
+    var count = 0
+    val input = context.contentResolver.openInputStream(archive.uri) ?: error("เปิด ZIP ไม่ได้")
+    java.util.zip.ZipInputStream(input).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val safePath = entry.name.replace('\\', '/')
+            if (safePath.startsWith("/") || safePath.split('/').any { it == ".." }) error("พาธใน ZIP ไม่ปลอดภัย")
+            val parts = safePath.split('/').filter { it.isNotBlank() }
+            if (parts.isEmpty()) { zip.closeEntry(); continue }
+            var parent = destination
+            for (part in parts.dropLast(1)) {
+                parent = parent.findFile(part) ?: parent.createDirectory(part) ?: error("สร้างโฟลเดอร์ไม่ได้")
+            }
+            val leaf = parts.last()
+            if (entry.isDirectory) parent.createDirectory(leaf)
+            else {
+                val dot = leaf.lastIndexOf('.')
+                val ext = if (dot >= 0) leaf.substring(dot + 1).lowercase() else ""
+                val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+                val target = parent.createFile(mime, leaf) ?: error("สร้างไฟล์ไม่ได้: $leaf")
+                val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $leaf")
+                output.use { zip.copyTo(it) }
+                count++
+            }
+            zip.closeEntry()
+        }
+    }
+    return count
 }
 
 private fun shareDocument(context: android.content.Context, file: DocumentFile) {
