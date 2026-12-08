@@ -366,7 +366,7 @@ private fun TXCloudApp() {
                                         strokeWidth = 1.dp.toPx()
                                     )
                                 }
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -1060,7 +1060,7 @@ private fun PathBarSegment(
                 }
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1159,12 +1159,12 @@ private fun MtFilePane(
                                     )
                                 }
                                 .clickable { onGoUp() }
-                                .padding(horizontal = 7.dp),
+                                .padding(horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(24.dp)
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(Color(0x0DFFFFFF)),
                                 contentAlignment = Alignment.Center
@@ -1244,7 +1244,7 @@ private fun MtFilePane(
                             )
                         }
 
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
