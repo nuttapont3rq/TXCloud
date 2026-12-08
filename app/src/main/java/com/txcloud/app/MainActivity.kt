@@ -60,6 +60,8 @@ private fun TXCloudApp() {
     var sharedClipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var sharedCut by remember { mutableStateOf(false) }
     var transferBusy by remember { mutableStateOf(false) }
+    val telegramController = remember { TelegramClientController(context) }
+    var showTelegramDialog by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
@@ -80,6 +82,7 @@ private fun TXCloudApp() {
                     Text("Dual-pane file manager", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }, actions = {
+                IconButton(onClick = { showTelegramDialog = true }) { Icon(Icons.Default.Cloud, contentDescription = "Telegram") }
                 IconButton(onClick = { refreshKey++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF151D27)))
         }) { padding ->
@@ -96,6 +99,7 @@ private fun TXCloudApp() {
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
                     otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it }, transferBusy = transferBusy, onTransferBusyChange = { transferBusy = it })
             }
+            if (showTelegramDialog) TelegramConnectDialog(controller = telegramController, onDismiss = { showTelegramDialog = false })
             if (message != null) AlertDialog(onDismissRequest = { message = null }, title = { Text("TXCloud") },
                 text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = { message = null }) { Text("ตกลง") } })
         }
