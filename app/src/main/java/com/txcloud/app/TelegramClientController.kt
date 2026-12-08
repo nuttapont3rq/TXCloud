@@ -3,6 +3,7 @@ package com.txcloud.app
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,12 @@ class TelegramClientController(context: Context) {
     private val _status = MutableStateFlow("ยังไม่ได้เชื่อมต่อ Telegram")
     val status: StateFlow<String> = _status.asStateFlow()
 
+    data class ChatItem(val id: Long, val title: String)
+    private val _chats = MutableStateFlow<List<ChatItem>>(emptyList())
+    val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
+    private val _selectedChatId = MutableStateFlow<Long?>(null)
+    val selectedChatId: StateFlow<Long?> = _selectedChatId.asStateFlow()
+
     fun connect(apiId: Int, apiHash: String) {
         if (apiId <= 0 || apiHash.isBlank()) {
             _stage.value = "NOT_CONFIGURED"
@@ -39,6 +46,7 @@ class TelegramClientController(context: Context) {
             try {
                 _stage.value = "INITIALIZING"
                 _status.value = "กำลังเริ่ม Telegram Client..."
+                System.loadLibrary("tdjni")
                 val td = TdClient(
                     filesDir = File(appContext.filesDir, "tdlib").absolutePath,
                     apiId = apiId,
@@ -46,8 +54,9 @@ class TelegramClientController(context: Context) {
                     verbosityLevel = 1
                 )
                 client = td
-                td.init()
-                td.updates.collect { update ->
+                // Subscribe before init: TDLib updates use a hot flow without replay.
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    td.updates.collect { update ->
                     if (update is TdApi.UpdateAuthorizationState) {
                         when (update.authorizationState) {
                             is TdApi.AuthorizationStateWaitTdlibParameters -> {
@@ -67,7 +76,8 @@ class TelegramClientController(context: Context) {
                             }
                             is TdApi.AuthorizationStateReady -> {
                                 _stage.value = "READY"
-                                _status.value = "เชื่อมต่อ Telegram สำเร็จ"
+                                _status.value = "เชื่อมต่อ Telegram สำเร็จ กำลังโหลดห้องแชต..."
+                                scope.launch { loadChats(td) }
                             }
                             is TdApi.AuthorizationStateLoggingOut,
                             is TdApi.AuthorizationStateClosing,
@@ -77,13 +87,47 @@ class TelegramClientController(context: Context) {
                             }
                         }
                     }
+                    }
                 }
+                td.init()
             } catch (_: Exception) {
                 _stage.value = "ERROR"
                 _status.value = "เริ่ม Telegram ไม่สำเร็จ ตรวจสอบการตั้งค่าและอินเทอร์เน็ต"
                 client = null
             }
         }
+    }
+
+
+    private suspend fun loadChats(td: TdClient) {
+        try {
+            val result = td.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
+            val loaded = result.chatIds.mapNotNull { id ->
+                try {
+                    val chat = td.send(TdApi.GetChat(id))
+                    ChatItem(chat.id, chat.title)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            _chats.value = loaded
+            _status.value = if (loaded.isEmpty()) {
+                "เชื่อมต่อแล้ว แต่ยังไม่พบห้องแชตในรายการหลัก"
+            } else {
+                "โหลดห้องแชตแล้ว ${loaded.size} ห้อง"
+            }
+        } catch (_: Exception) {
+            _status.value = "เชื่อมต่อแล้ว แต่โหลดรายการห้องแชตไม่สำเร็จ"
+        }
+    }
+
+    fun refreshChats() {
+        val td = client ?: return
+        scope.launch { loadChats(td) }
+    }
+
+    fun selectChat(chatId: Long) {
+        _selectedChatId.value = chatId
     }
 
     fun submitPhone(phone: String) {
