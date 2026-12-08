@@ -1,6 +1,14 @@
 package com.txcloud.app
 
 import android.os.Bundle
+import android.net.Uri
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -104,26 +112,179 @@ private fun TXCloudApp() {
     }
 }
 
+private data class CloudEntry(
+    val name: String,
+    val path: String,
+    val type: String,
+    val size: Long,
+    val downloadUrl: String?
+)
+
 @Composable
 private fun CloudPane(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var path by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var entries by remember { mutableStateOf<List<CloudEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pendingDownload by remember { mutableStateOf<CloudEntry?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val saveFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val item = pendingDownload
+        if (uri != null && item?.downloadUrl != null) {
+            scope.launch {
+                downloading = true
+                error = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        val connection = URL(item.downloadUrl).openConnection() as HttpURLConnection
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 30000
+                        connection.setRequestProperty("User-Agent", "TXCloud-Android")
+                        try {
+                            connection.inputStream.use { input ->
+                                context.contentResolver.openOutputStream(uri)?.use { output ->
+                                    input.copyTo(output)
+                                } ?: throw IllegalStateException("เปิดไฟล์ปลายทางไม่ได้")
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                } catch (e: Exception) {
+                    error = "ดาวน์โหลดไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}"
+                } finally {
+                    downloading = false
+                    pendingDownload = null
+                }
+            }
+        } else {
+            pendingDownload = null
+        }
+    }
+
+    LaunchedEffect(path, refreshKey) {
+        loading = true
+        error = null
+        try {
+            entries = withContext(Dispatchers.IO) {
+                val encodedPath = path.split("/").filter { it.isNotEmpty() }
+                    .joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+                val apiUrl = "https://api.github.com/repos/nuttapont3rq/TXCloud/contents/" +
+                    encodedPath + "?ref=main"
+                val connection = URL(apiUrl).openConnection() as HttpURLConnection
+                connection.connectTimeout = 15000
+                connection.readTimeout = 20000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "TXCloud-Android")
+                try {
+                    val code = connection.responseCode
+                    if (code !in 200..299) {
+                        val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        throw IllegalStateException("GitHub HTTP $code ${detail.take(180)}")
+                    }
+                    val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                    (0 until json.length()).map { i ->
+                        val obj = json.getJSONObject(i)
+                        CloudEntry(
+                            name = obj.optString("name"),
+                            path = obj.optString("path"),
+                            type = obj.optString("type"),
+                            size = obj.optLong("size"),
+                            downloadUrl = obj.optString("download_url").takeIf { it.isNotBlank() && it != "null" }
+                        )
+                    }.sortedWith(compareByDescending<CloudEntry> { it.type == "dir" }.thenBy { it.name.lowercase() })
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        } catch (e: Exception) {
+            entries = emptyList()
+            error = "โหลดรายการ GitHub ไม่สำเร็จ: ${e.message ?: "ตรวจสอบอินเทอร์เน็ต"}"
+        } finally {
+            loading = false
+        }
+    }
+
     Card(modifier = modifier.fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().padding(10.dp)) {
+        Column(Modifier.fillMaxSize().padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Cloud, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(5.dp))
                 Text("Cloud Files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(42.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("GitHub Cloud")
-                    Text(
-                        "ส่วนเชื่อมต่อ GitHub จะเพิ่มในรุ่นถัดไป",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                 }
+            }
+            Text("GitHub: nuttapont3rq/TXCloud", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    path = path.substringBeforeLast("/", "")
+                }, enabled = path.isNotEmpty() && !loading) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "ย้อนกลับ")
+                }
+                Text(if (path.isBlank()) "/ (main)" else path, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 5.dp))
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (error != null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (entries.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("ไม่มีไฟล์ในโฟลเดอร์นี้", style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                LazyColumn {
+                    items(entries, key = { it.path }) { item ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (item.type == "dir") Icons.Default.Folder else Icons.Default.FolderOpen,
+                                contentDescription = null
+                            )
+                            Column(
+                                Modifier.weight(1f).clickable(enabled = item.type == "dir") {
+                                    path = item.path
+                                }.padding(start = 6.dp, top = 6.dp, bottom = 6.dp)
+                            ) {
+                                Text(item.name, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    if (item.type == "dir") "โฟลเดอร์" else formatSize(item.size),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            if (item.type == "file") {
+                                IconButton(
+                                    onClick = {
+                                        pendingDownload = item
+                                        saveFile.launch(item.name)
+                                    },
+                                    enabled = !downloading && item.downloadUrl != null
+                                ) {
+                                    Icon(Icons.Default.Cloud, contentDescription = "ดาวน์โหลด")
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+            if (downloading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("กำลังดาวน์โหลด...", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
