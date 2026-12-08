@@ -75,13 +75,13 @@ private fun TXCloudApp() {
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF151D27)))
         }) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 5.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                LocalPane(Modifier.weight(1f), cloudFolder, refreshKey, controller = null,
+                LocalPane(Modifier.weight(1f), cloudFolder, refreshKey, 
                     onChooseFolder = null, onOpenFolder = { cloudFolder = it },
                     onGoUp = { cloudFolder?.parentFile?.let { cloudFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
                     otherFolder = currentFolder, paneTitle = "CLOUD", paneSubtitle = "พื้นที่ภายในแอป")
                 VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
-                LocalPane(Modifier.weight(1f), currentFolder, refreshKey, controller = null,
+                LocalPane(Modifier.weight(1f), currentFolder, refreshKey, 
                     onChooseFolder = { folderPicker.launch(null) }, onOpenFolder = { currentFolder = it },
                     onGoUp = { currentFolder?.parentFile?.let { currentFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
