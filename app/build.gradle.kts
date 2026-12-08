@@ -34,5 +34,9 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
+    // Retained for the existing Telegram source files; not exposed in the current UI.
+    implementation("io.github.tdlib-android:core:0.1.3")
+    implementation("io.github.tdlib-android:ktx:0.1.3")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
