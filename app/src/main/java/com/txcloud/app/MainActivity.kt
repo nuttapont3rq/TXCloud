@@ -30,7 +30,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -115,6 +119,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var progressText by remember { mutableStateOf("") }
+    var transferJob by remember { mutableStateOf<Job?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
@@ -176,6 +181,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("เลือก ${selected.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { selected = entries.map { it.uri.toString() }.toSet() }) { Text("ทั้งหมด") }
+                    TextButton(onClick = { selected = entries.map { it.uri.toString() }.filterNot { it in selected }.toSet() }) { Text("กลับรายการ") }
                     TextButton(onClick = { if (selected.isNotEmpty()) showMenu = true }) { Text("จัดการ") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
@@ -186,12 +192,13 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = {
                         val clip = clipboard
                         if (currentFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางก่อน")
-                        else if (!transferBusy) scope.launch {
+                        else if (!transferBusy) transferJob = scope.launch {
                             onTransferBusyChange(true)
                             try {
                                 val created = mutableListOf<DocumentFile>()
                                 try {
                                     clip.forEachIndexed { index, item ->
+                                        currentCoroutineContext().ensureActive()
                                         progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
                                         val copied = withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
                                         created.add(copied)
@@ -213,8 +220,9 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                     onRefresh()
                                     onMessage("คัดลอก ${created.size} รายการสำเร็จ")
                                 }
-                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
-                            finally { onTransferBusyChange(false); progressText = "" }
+                            } catch (e: CancellationException) { onMessage("ยกเลิกการวางแล้ว รายการต้นฉบับยังอยู่ในคลิปบอร์ด") }
+                            catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
+                            finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
                         }
                     }, enabled = currentFolder != null && !transferBusy) { Text("วางที่นี่") }
                     TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !transferBusy) { Text("ล้าง") }
@@ -222,7 +230,10 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
             }
             if (transferBusy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(progressText, style = MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(progressText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                    TextButton(onClick = { transferJob?.cancel() }, enabled = transferJob?.isActive == true) { Text("ยกเลิก") }
+                }
             }
             HorizontalDivider()
             if (currentFolder == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (paneTitle == "CLOUD") "พื้นที่ภายในแอป" else "เลือกโฟลเดอร์เพื่อเริ่มใช้งาน") }
@@ -260,21 +271,26 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
-                    else scope.launch {
+                    else transferJob = scope.launch {
                         onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
+                                currentCoroutineContext().ensureActive()
+                                currentCoroutineContext().ensureActive()
                                 progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
                             }
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${created.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: CancellationException) {
+                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("ยกเลิกแล้ว รายการต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
-                        } finally { onTransferBusyChange(false); progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
@@ -294,10 +310,13 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                             val remaining = withContext(Dispatchers.IO) { chosen.filterNot { deleteDocumentRecursively(it) } }
                             onMessage(if (remaining.isEmpty()) "ย้ายสำเร็จ ${chosen.size} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: CancellationException) {
+                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("ยกเลิกการย้ายแล้ว ต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
-                        } finally { onTransferBusyChange(false); progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
