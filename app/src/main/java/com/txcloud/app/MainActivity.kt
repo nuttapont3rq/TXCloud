@@ -740,7 +740,7 @@ private fun TXCloudApp() {
                     // Fixed center divider keeps both panes exactly equal in width.
                     Spacer(
                         modifier = Modifier
-                            .width(1.dp)
+                            .width(0.5.dp)
                             .fillMaxHeight()
                             .background(MtBorder)
                     )
@@ -1224,14 +1224,14 @@ private fun MtFilePane(
                                 },
                                 onLongClick = { onLongPressFile(uriKey) }
                             )
-                            .padding(horizontal = 3.dp),
+                            .padding(horizontal = 1.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Compact file icon leaves more room for filenames in narrow panes.
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .size(20.dp)
+                                .clip(RoundedCornerShape(4.dp))
                                 .background(if (isSelected) MtAccentBlue else iconBg)
                                 .clickable { onToggleSelect(uriKey) },
                             contentAlignment = Alignment.Center
@@ -1244,7 +1244,7 @@ private fun MtFilePane(
                             )
                         }
 
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(2.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
