@@ -87,10 +87,10 @@ private fun TXCloudApp() {
             }
         ) { padding ->
             Row(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxSize().padding(padding).padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                CloudPane(Modifier.weight(1f))
+                TelegramPane(Modifier.weight(1f), telegramController, onConnect = { showTelegramDialog = true })
                 LocalPane(
                     modifier = Modifier.weight(1f),
                     currentFolder = currentFolder,
@@ -132,170 +132,90 @@ private data class CloudEntry(
 )
 
 @Composable
-private fun CloudPane(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    var path by remember { mutableStateOf("") }
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var entries by remember { mutableStateOf<List<CloudEntry>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var pendingDownload by remember { mutableStateOf<CloudEntry?>(null) }
-    var downloading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    val saveFile = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("*/*")
-    ) { uri: Uri? ->
-        val item = pendingDownload
-        if (uri != null && item?.downloadUrl != null) {
-            scope.launch {
-                downloading = true
-                error = null
-                try {
-                    withContext(Dispatchers.IO) {
-                        val connection = URL(item.downloadUrl).openConnection() as HttpURLConnection
-                        connection.connectTimeout = 15000
-                        connection.readTimeout = 30000
-                        connection.setRequestProperty("User-Agent", "TXCloud-Android")
-                        try {
-                            connection.inputStream.use { input ->
-                                context.contentResolver.openOutputStream(uri)?.use { output ->
-                                    input.copyTo(output)
-                                } ?: throw IllegalStateException("เปิดไฟล์ปลายทางไม่ได้")
-                            }
-                        } finally {
-                            connection.disconnect()
-                        }
-                    }
-                } catch (e: Exception) {
-                    error = "ดาวน์โหลดไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}"
-                } finally {
-                    downloading = false
-                    pendingDownload = null
-                }
-            }
-        } else {
-            pendingDownload = null
-        }
-    }
-
-    LaunchedEffect(path, refreshKey) {
-        loading = true
-        error = null
-        try {
-            entries = withContext(Dispatchers.IO) {
-                val encodedPath = path.split("/").filter { it.isNotEmpty() }
-                    .joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-                val apiUrl = "https://api.github.com/repos/nuttapont3rq/TXCloud/contents/" +
-                    encodedPath + "?ref=main"
-                val connection = URL(apiUrl).openConnection() as HttpURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 20000
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "TXCloud-Android")
-                try {
-                    val code = connection.responseCode
-                    if (code !in 200..299) {
-                        val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                        throw IllegalStateException("GitHub HTTP $code ${detail.take(180)}")
-                    }
-                    val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-                    (0 until json.length()).map { i ->
-                        val obj = json.getJSONObject(i)
-                        CloudEntry(
-                            name = obj.optString("name"),
-                            path = obj.optString("path"),
-                            type = obj.optString("type"),
-                            size = obj.optLong("size"),
-                            downloadUrl = obj.optString("download_url").takeIf { it.isNotBlank() && it != "null" }
-                        )
-                    }.sortedWith(compareByDescending<CloudEntry> { it.type == "dir" }.thenBy { it.name.lowercase() })
-                } finally {
-                    connection.disconnect()
-                }
-            }
-        } catch (e: Exception) {
-            entries = emptyList()
-            error = "โหลดรายการ GitHub ไม่สำเร็จ: ${e.message ?: "ตรวจสอบอินเทอร์เน็ต"}"
-        } finally {
-            loading = false
-        }
-    }
+private fun TelegramPane(
+    modifier: Modifier = Modifier,
+    controller: TelegramClientController,
+    onConnect: () -> Unit
+) {
+    val stage by controller.stage.collectAsState()
+    val status by controller.status.collectAsState()
+    val chats by controller.chats.collectAsState()
+    val files by controller.files.collectAsState()
+    val selectedChatId by controller.selectedChatId.collectAsState()
+    val loading by controller.loadingFiles.collectAsState()
+    val selectedChat = chats.firstOrNull { it.id == selectedChatId }
 
     Card(modifier = modifier.fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
+        Column(Modifier.fillMaxSize().padding(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Cloud, contentDescription = null)
-                Spacer(Modifier.width(5.dp))
-                Text("Cloud Files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(4.dp))
+                Text("Telegram", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                IconButton(onClick = { controller.refreshChats() }, enabled = stage == "READY") {
+                    Icon(Icons.Default.Refresh, contentDescription = "รีเฟรช")
                 }
             }
-            Text("GitHub: nuttapont3rq/TXCloud", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
-                    path = path.substringBeforeLast("/", "")
-                }, enabled = path.isNotEmpty() && !loading) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "ย้อนกลับ")
-                }
-                Text(if (path.isBlank()) "/ (main)" else path, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            }
-            HorizontalDivider(Modifier.padding(vertical = 5.dp))
-            if (loading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else if (error != null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            } else if (entries.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("ไม่มีไฟล์ในโฟลเดอร์นี้", style = MaterialTheme.typography.bodySmall)
-                }
+            Text(status, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+            if (stage != "READY") {
+                Spacer(Modifier.height(8.dp))
+                Text("เชื่อมต่อบัญชี Telegram เพื่อดูห้องที่คุณเป็นเจ้าของและไฟล์ในห้อง", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("เข้าสู่ระบบ Telegram") }
             } else {
-                LazyColumn {
-                    items(entries, key = { it.path }) { item ->
+                if (chats.isEmpty()) {
+                    Text("ไม่พบห้องที่บัญชีนี้เป็นเจ้าของ", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Text("ห้องของฉัน (" + chats.size + ")", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    chats.forEach { chat ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            Modifier.fillMaxWidth()
+                                .clickable { controller.selectChat(chat.id) }
+                                .padding(vertical = 5.dp, horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                if (item.type == "dir") Icons.Default.Folder else Icons.Default.FolderOpen,
-                                contentDescription = null
+                            Icon(Icons.Default.Folder, contentDescription = null)
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                (if (selectedChatId == chat.id) "✓ " else "") + chat.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1
                             )
-                            Column(
-                                Modifier.weight(1f).clickable(enabled = item.type == "dir") {
-                                    path = item.path
-                                }.padding(start = 6.dp, top = 6.dp, bottom = 6.dp)
-                            ) {
-                                Text(item.name, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    if (item.type == "dir") "โฟลเดอร์" else formatSize(item.size),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    if (selectedChat != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(selectedChat.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1)
+                            IconButton(onClick = { controller.refreshFiles() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "โหลดไฟล์ใหม่")
                             }
-                            if (item.type == "file") {
-                                IconButton(
-                                    onClick = {
-                                        pendingDownload = item
-                                        saveFile.launch(item.name)
-                                    },
-                                    enabled = !downloading && item.downloadUrl != null
-                                ) {
-                                    Icon(Icons.Default.Cloud, contentDescription = "ดาวน์โหลด")
+                        }
+                        if (loading) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else if (files.isEmpty()) {
+                            Text("ยังไม่พบไฟล์ใน 100 ข้อความล่าสุดของห้องนี้", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(files, key = { it.messageId }) { file ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                        Column(Modifier.weight(1f).padding(start = 5.dp)) {
+                                            Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                            Text(file.kind + " • " + formatSize(file.size), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    HorizontalDivider()
                                 }
                             }
                         }
-                        HorizontalDivider()
+                    } else {
+                        Text("เลือกห้องเพื่อแสดงไฟล์", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
-            if (downloading) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("กำลังดาวน์โหลด...", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -382,7 +302,7 @@ private fun LocalPane(
                                     onOpenFolder(file)
                                 }.padding(vertical = 5.dp)
                             ) {
-                                Text(file.name ?: "ไม่มีชื่อ", maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                                Text(file.name ?: "ไม่มีชื่อ", maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     if (file.isDirectory) "โฟลเดอร์" else formatSize(file.length()),
                                     style = MaterialTheme.typography.labelSmall
