@@ -371,7 +371,7 @@ private fun TXCloudApp() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.offset(y = 10.dp),
+                                modifier = Modifier.offset(y = 25.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Hamburger menu button
@@ -383,7 +383,7 @@ private fun TXCloudApp() {
                                     onClick = { scope.launch { drawerState.open() } }
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Column(modifier = Modifier.offset(y = 20.dp)) {
+                                Column {
                                     Text(
                                         text = "TXCloud",
                                         color = MtTextBright,
@@ -403,7 +403,10 @@ private fun TXCloudApp() {
                                 }
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.offset(y = 25.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 CompactTopIconButton(
                                     icon = Icons.Default.Search,
                                     contentDescription = "Search",
