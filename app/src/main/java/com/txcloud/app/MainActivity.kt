@@ -1224,13 +1224,13 @@ private fun MtFilePane(
                                 },
                                 onLongClick = { onLongPressFile(uriKey) }
                             )
-                            .padding(horizontal = 7.dp),
+                            .padding(horizontal = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Tapping the file icon toggles multi-selection directly (MT Manager style)
+                        // Compact file icon leaves more room for filenames in narrow panes.
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(24.dp)
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(if (isSelected) MtAccentBlue else iconBg)
                                 .clickable { onToggleSelect(uriKey) },
