@@ -1,5 +1,6 @@
 package com.txcloud.app
 import android.content.Context
+import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -117,7 +118,7 @@ class TelegramClientController(context: Context) {
         }
     }
 
-    fun downloadFiles(fileItems: List<ChatFileItem>, destination: File, onFinished: (String) -> Unit) {
+    fun downloadFiles(fileItems: List<ChatFileItem>, destination: DocumentFile, onFinished: (String) -> Unit) {
         val td = client ?: run { onFinished("ยังไม่ได้เชื่อมต่อ Telegram"); return }
         if (fileItems.isEmpty()) return
         transferJob?.cancel()
@@ -131,8 +132,13 @@ class TelegramClientController(context: Context) {
                     val source = File(downloaded.local.path)
                     if (!source.exists() || !source.isFile) throw IllegalStateException("ไม่พบไฟล์ที่ดาวน์โหลด: " + item.name)
                     val safeName = item.name.replace("/", "_").ifBlank { "file_" + item.messageId }
-                    val target = File(destination, safeName)
-                    source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    val extension = safeName.substringAfterLast(".", "").lowercase()
+                    val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+                    val target = destination.findFile(safeName) ?: destination.createFile(mime, safeName)
+                        ?: throw IllegalStateException("สร้างไฟล์ปลายทางไม่ได้: " + safeName)
+                    val output = appContext.contentResolver.openOutputStream(target.uri)
+                        ?: throw IllegalStateException("เปิดไฟล์ปลายทางไม่ได้: " + safeName)
+                    source.inputStream().use { input -> output.use { out -> input.copyTo(out) } }
                     saved++
                 }
                 _transferStatus.value = "ดาวน์โหลดสำเร็จ " + saved + "/" + fileItems.size + " ไฟล์"
