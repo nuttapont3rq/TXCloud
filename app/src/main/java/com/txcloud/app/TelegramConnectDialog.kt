@@ -24,6 +24,8 @@ fun TelegramConnectDialog(
 ) {
     val stage by controller.stage.collectAsState()
     val status by controller.status.collectAsState()
+    val chats by controller.chats.collectAsState()
+    val selectedChatId by controller.selectedChatId.collectAsState()
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -75,7 +77,30 @@ fun TelegramConnectDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    "READY" -> Text("บัญชี Telegram พร้อมใช้งาน ขั้นต่อไปจะเพิ่มหน้ารายการห้องแชต")
+                    "READY" -> {
+                        Text("เลือกห้องแชตส่วนตัวหรือกลุ่มที่ต้องการใช้เก็บไฟล์")
+                        TextButton(onClick = { controller.refreshChats() }) {
+                            Text("รีเฟรชรายการห้องแชต")
+                        }
+                        if (chats.isEmpty()) {
+                            Text("ยังไม่มีรายการห้องแชต หรือกำลังโหลด...")
+                        } else {
+                            chats.take(8).forEach { chat ->
+                                TextButton(
+                                    onClick = { controller.selectChat(chat.id) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        (if (selectedChatId == chat.id) "✓ " else "") + chat.title,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            if (chats.size > 8) {
+                                Text("แสดง 8 ห้องแรกจากทั้งหมด ${chats.size} ห้อง")
+                            }
+                        }
+                    }
                     else -> Text("กำลังเชื่อมต่อ...")
                 }
             }
