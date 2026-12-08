@@ -207,17 +207,6 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     if (chosen.size == 1) shareDocument(context, chosen.first()) else onMessage("แชร์ได้ครั้งละ 1 รายการ")
                     showMenu = false
                 }) { Text("Share") }
-                if (chosen.size == 1 && chosen.first().name?.lowercase()?.endsWith(".zip") == true) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            try {
-                                val count = withContext(Dispatchers.IO) { unzipDocument(context, chosen.first(), currentFolder ?: error("ไม่พบโฟลเดอร์")) }
-                                onMessage("แตก ZIP สำเร็จ $count ไฟล์"); onRefresh()
-                            } catch (e: Exception) { onMessage("แตก ZIP ไม่สำเร็จ: ${e.message}") }
-                        }
-                        showMenu = false
-                    }) { Text("Extract ZIP ที่นี่") }
-                }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else scope.launch {
@@ -241,20 +230,6 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
-                TextButton(onClick = {
-                    if (currentFolder == null) onMessage("ไม่พบโฟลเดอร์ปัจจุบัน")
-                    else scope.launch { try {
-                        val zips = withContext(Dispatchers.IO) { chosen.map { item -> if (item.isDirectory) LocalFileTransfer.zipFolder(context, item) else LocalFileTransfer.copyToCache(context, item.uri, item.name ?: "file") } }
-                        zips.forEach { zip ->
-                            val target = currentFolder.createFile("application/zip", zip.name)
-                                ?: throw IllegalStateException("สร้าง ZIP ในโฟลเดอร์ไม่ได้")
-                            context.contentResolver.openOutputStream(target.uri)?.use { out -> zip.inputStream().use { it.copyTo(out) } }
-                                ?: throw IllegalStateException("เขียน ZIP ไม่สำเร็จ")
-                        }
-                        onMessage("บีบอัด/คัดลอกเป็น ZIP สำเร็จ ${zips.size} รายการ"); onRefresh()
-                    } catch (e: Exception) { onMessage("บีบอัดไม่สำเร็จ: ${e.message}") } }
-                    showMenu = false
-                }) { Text("Compress / ZIP") }
                 TextButton(onClick = {
                     if (chosen.size != 1) onMessage("เปลี่ยนชื่อได้ครั้งละ 1 รายการ")
                     else { renameTarget = chosen.first(); renameValue = chosen.first().name.orEmpty(); showRename = true }
@@ -330,37 +305,6 @@ private fun uniqueDocumentName(folder: DocumentFile, requested: String): String 
     var index = 1
     while (folder.findFile("$base ($index)$ext") != null) index++
     return "$base ($index)$ext"
-}
-
-private fun unzipDocument(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
-    var count = 0
-    val input = context.contentResolver.openInputStream(archive.uri) ?: error("เปิด ZIP ไม่ได้")
-    java.util.zip.ZipInputStream(input).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            val safePath = entry.name.replace('\\', '/')
-            if (safePath.startsWith("/") || safePath.split('/').any { it == ".." }) error("พาธใน ZIP ไม่ปลอดภัย")
-            val parts = safePath.split('/').filter { it.isNotBlank() }
-            if (parts.isEmpty()) { zip.closeEntry(); continue }
-            var parent = destination
-            for (part in parts.dropLast(1)) {
-                parent = parent.findFile(part) ?: parent.createDirectory(part) ?: error("สร้างโฟลเดอร์ไม่ได้")
-            }
-            val leaf = parts.last()
-            if (entry.isDirectory) parent.createDirectory(leaf)
-            else {
-                val dot = leaf.lastIndexOf('.')
-                val ext = if (dot >= 0) leaf.substring(dot + 1).lowercase() else ""
-                val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
-                val target = parent.createFile(mime, leaf) ?: error("สร้างไฟล์ไม่ได้: $leaf")
-                val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $leaf")
-                output.use { zip.copyTo(it) }
-                count++
-            }
-            zip.closeEntry()
-        }
-    }
-    return count
 }
 
 private fun openDocument(context: android.content.Context, file: DocumentFile) {
