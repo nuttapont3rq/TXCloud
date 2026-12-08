@@ -383,7 +383,7 @@ private fun TXCloudApp() {
                                     onClick = { scope.launch { drawerState.open() } }
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Column {
+                                Column(modifier = Modifier.offset(y = 20.dp)) {
                                     Text(
                                         text = "TXCloud",
                                         color = MtTextBright,
