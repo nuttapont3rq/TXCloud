@@ -120,6 +120,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var progressText by remember { mutableStateOf("") }
+    var transferProgress by remember { mutableFloatStateOf(0f) }
     var transferJob by remember { mutableStateOf<Job?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -203,6 +204,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                         progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
                                         val copied = withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
                                         created.add(copied)
+                                        transferProgress = (index + 1).toFloat() / clip.size.coerceAtLeast(1)
                                     }
                                 } catch (e: Exception) {
                                     withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
@@ -223,16 +225,16 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                 }
                             } catch (e: CancellationException) { onMessage("ยกเลิกการวางแล้ว รายการต้นฉบับยังอยู่ในคลิปบอร์ด") }
                             catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
-                            finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
+                            finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                         }
                     }, enabled = currentFolder != null && !transferBusy) { Text("วางที่นี่") }
                     TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !transferBusy) { Text("ล้าง") }
                 }
             }
             if (transferBusy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = transferProgress, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(progressText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                    Text("${(transferProgress * 100).toInt()}% • $progressText", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
                     TextButton(onClick = { transferJob?.cancel() }, enabled = transferJob?.isActive == true) { Text("ยกเลิก") }
                 }
             }
@@ -281,6 +283,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                 progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
+                                transferProgress = (index + 1).toFloat() / chosen.size.coerceAtLeast(1)
                             }
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${created.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
@@ -290,7 +293,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
-                        } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
@@ -306,6 +309,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                 progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
+                                transferProgress = (index + 1).toFloat() / chosen.size.coerceAtLeast(1)
                             }
                             progressText = "คัดลอกครบแล้ว กำลังลบต้นฉบับ"
                             val remaining = withContext(Dispatchers.IO) { chosen.filterNot { deleteDocumentRecursively(it) } }
@@ -317,7 +321,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
-                        } finally { onTransferBusyChange(false); progressText = ""; transferJob = null }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
