@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -80,6 +81,7 @@ private fun TXCloudApp() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TelegramPane(modifier: Modifier, controller: TelegramClientController, currentFolder: DocumentFile?, onConnect: () -> Unit, onMessage: (String) -> Unit) {
     val stage by controller.stage.collectAsState()
@@ -159,6 +161,7 @@ private fun TelegramPane(modifier: Modifier, controller: TelegramClientControlle
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, controller: TelegramClientController, onChooseFolder: () -> Unit, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit) {
     val context = LocalContext.current
