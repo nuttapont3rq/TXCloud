@@ -30,7 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,6 +65,8 @@ private fun TXCloudApp() {
     var sharedClipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var sharedCut by remember { mutableStateOf(false) }
     var transferBusy by remember { mutableStateOf(false) }
+    val telegramController = remember { TelegramClientController(context) }
+    var showTelegramDialog by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
@@ -80,6 +87,7 @@ private fun TXCloudApp() {
                     Text("Dual-pane file manager", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }, actions = {
+                IconButton(onClick = { showTelegramDialog = true }) { Icon(Icons.Default.Cloud, contentDescription = "Telegram") }
                 IconButton(onClick = { refreshKey++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF151D27)))
         }) { padding ->
@@ -96,6 +104,7 @@ private fun TXCloudApp() {
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
                     otherFolder = cloudFolder, paneTitle = "LOCAL", paneSubtitle = "พื้นที่ในอุปกรณ์", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it }, transferBusy = transferBusy, onTransferBusyChange = { transferBusy = it })
             }
+            if (showTelegramDialog) TelegramConnectDialog(controller = telegramController, onDismiss = { showTelegramDialog = false })
             if (message != null) AlertDialog(onDismissRequest = { message = null }, title = { Text("TXCloud") },
                 text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = { message = null }) { Text("ตกลง") } })
         }
@@ -111,6 +120,8 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var progressText by remember { mutableStateOf("") }
+    var transferProgress by remember { mutableFloatStateOf(0f) }
+    var transferJob by remember { mutableStateOf<Job?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
@@ -172,6 +183,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("เลือก ${selected.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { selected = entries.map { it.uri.toString() }.toSet() }) { Text("ทั้งหมด") }
+                    TextButton(onClick = { selected = entries.map { it.uri.toString() }.filterNot { it in selected }.toSet() }) { Text("กลับรายการ") }
                     TextButton(onClick = { if (selected.isNotEmpty()) showMenu = true }) { Text("จัดการ") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
@@ -182,18 +194,20 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = {
                         val clip = clipboard
                         if (currentFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางก่อน")
-                        else if (!transferBusy) scope.launch {
+                        else if (!transferBusy) transferJob = scope.launch {
                             onTransferBusyChange(true)
                             try {
                                 val created = mutableListOf<DocumentFile>()
                                 try {
                                     clip.forEachIndexed { index, item ->
+                                        currentCoroutineContext().ensureActive()
                                         progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
                                         val copied = withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
                                         created.add(copied)
+                                        transferProgress = (index + 1).toFloat() / clip.size.coerceAtLeast(1)
                                     }
                                 } catch (e: Exception) {
-                                    withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                                    withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                                     throw e
                                 }
                                 if (cutClipboard) {
@@ -209,16 +223,20 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                     onRefresh()
                                     onMessage("คัดลอก ${created.size} รายการสำเร็จ")
                                 }
-                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
-                            finally { onTransferBusyChange(false); progressText = "" }
+                            } catch (e: CancellationException) { onMessage("ยกเลิกการวางแล้ว รายการต้นฉบับยังอยู่ในคลิปบอร์ด") }
+                            catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
+                            finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                         }
                     }, enabled = currentFolder != null && !transferBusy) { Text("วางที่นี่") }
                     TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !transferBusy) { Text("ล้าง") }
                 }
             }
             if (transferBusy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(progressText, style = MaterialTheme.typography.labelSmall)
+                LinearProgressIndicator(progress = transferProgress, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${(transferProgress * 100).toInt()}% • $progressText", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                    TextButton(onClick = { transferJob?.cancel() }, enabled = transferJob?.isActive == true) { Text("ยกเลิก") }
+                }
             }
             HorizontalDivider()
             if (currentFolder == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (paneTitle == "CLOUD") "พื้นที่ภายในแอป" else "เลือกโฟลเดอร์เพื่อเริ่มใช้งาน") }
@@ -256,44 +274,54 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
-                    else scope.launch {
+                    else transferJob = scope.launch {
                         onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
+                                currentCoroutineContext().ensureActive()
                                 progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
+                                transferProgress = (index + 1).toFloat() / chosen.size.coerceAtLeast(1)
                             }
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${created.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("ยกเลิกแล้ว รายการต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
-                        } finally { onTransferBusyChange(false); progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
                     else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
-                    else scope.launch {
+                    else transferJob = scope.launch {
                         onTransferBusyChange(true)
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
+                                currentCoroutineContext().ensureActive()
                                 progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                                 created.add(copied)
+                                transferProgress = (index + 1).toFloat() / chosen.size.coerceAtLeast(1)
                             }
                             progressText = "คัดลอกครบแล้ว กำลังลบต้นฉบับ"
                             val remaining = withContext(Dispatchers.IO) { chosen.filterNot { deleteDocumentRecursively(it) } }
                             onMessage(if (remaining.isEmpty()) "ย้ายสำเร็จ ${chosen.size} รายการ" else "คัดลอกครบแล้ว แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            onMessage("ยกเลิกการย้ายแล้ว ต้นฉบับยังคงอยู่")
                         } catch (e: Exception) {
-                            withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                            withContext(NonCancellable + Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
-                        } finally { onTransferBusyChange(false); progressText = "" }
+                        } finally { onTransferBusyChange(false); progressText = ""; transferProgress = 0f; transferJob = null }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
