@@ -49,13 +49,19 @@ private fun TXCloudApp() {
     val scope = rememberCoroutineScope()
     val cloudRoot = remember { DocumentFile.fromFile(File(context.filesDir, "workspace").apply { mkdirs() }) }
     var cloudFolder by remember { mutableStateOf<DocumentFile?>(cloudRoot) }
-    var currentFolder by remember { mutableStateOf<DocumentFile?>(null) }
+    val prefs = remember { context.getSharedPreferences("txcloud_storage", android.content.Context.MODE_PRIVATE) }
+    var currentFolder by remember {
+        mutableStateOf(prefs.getString("local_tree_uri", null)?.let { saved ->
+            runCatching { DocumentFile.fromTreeUri(context, android.net.Uri.parse(saved)) }.getOrNull()
+        })
+    }
     var refreshKey by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
             currentFolder = DocumentFile.fromTreeUri(context, uri)
+            prefs.edit().putString("local_tree_uri", uri.toString()).apply()
             refreshKey++
         }
     }
@@ -103,6 +109,8 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var clipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var cutClipboard by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var progressText by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
@@ -140,17 +148,30 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = {
                         val clip = clipboard
                         scope.launch {
+                            busy = true; progressText = "กำลังวางรายการ 0/\${clip.size}"
                             try {
-                                withContext(Dispatchers.IO) { clip.forEach { copyDocument(context, it, currentFolder ?: error("เลือกโฟลเดอร์ก่อน")) } }
-                                if (cutClipboard) withContext(Dispatchers.IO) { clip.forEach { it.delete() } }
+                                withContext(Dispatchers.IO) {
+                                    clip.forEachIndexed { index, item ->
+                                        copyDocument(context, item, currentFolder ?: error("เลือกโฟลเดอร์ก่อน"))
+                                        progressText = "กำลังวางรายการ \${index + 1}/\${clip.size}"
+                                    }
+                                }
+                                if (cutClipboard) withContext(Dispatchers.IO) {
+                                    clip.forEach { if (!it.delete()) error("คัดลอกแล้ว แต่ลบต้นฉบับไม่ได้: \${it.name}") }
+                                }
                                 clipboard = emptyList(); cutClipboard = false
                                 selected = emptySet(); selectionMode = false; onRefresh()
                                 onMessage("วางรายการสำเร็จ")
-                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message}") }
+                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: \${e.message}") }
+                            finally { busy = false; progressText = "" }
                         }
-                    }, enabled = clipboard.isNotEmpty() && currentFolder != null) { Text("วาง") }
+                    }, enabled = clipboard.isNotEmpty() && currentFolder != null && !busy) { Text("วาง") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
+            }
+            if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(progressText, style = MaterialTheme.typography.labelSmall)
             }
             HorizontalDivider()
             if (currentFolder == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (paneTitle == "CLOUD") "พื้นที่ภายในแอป" else "เลือกโฟลเดอร์เพื่อเริ่มใช้งาน") }
@@ -260,16 +281,38 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
 }
 
 private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile) {
-    val name = source.name ?: "item"
+    require(source.uri != destination.uri) { "ไม่สามารถคัดลอกโฟลเดอร์เข้าไปในตัวเอง" }
+    var ancestor: DocumentFile? = destination
+    while (ancestor != null) {
+        require(ancestor.uri != source.uri) { "ไม่สามารถคัดลอกโฟลเดอร์เข้าไปในโฟลเดอร์ย่อยของตัวเอง" }
+        ancestor = ancestor.parentFile
+    }
+    val requestedName = source.name ?: "item"
+    val name = uniqueDocumentName(destination, requestedName)
     if (source.isDirectory) {
         val target = destination.createDirectory(name) ?: error("สร้างโฟลเดอร์ไม่ได้: $name")
-        source.listFiles().forEach { copyDocument(context, it, target) }
+        source.listFiles().forEach { child -> copyDocument(context, child, target) }
     } else {
         val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("สร้างไฟล์ไม่ได้: $name")
-        val input = context.contentResolver.openInputStream(source.uri) ?: error("อ่านไฟล์ไม่ได้: $name")
-        val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
-        input.use { src -> output.use { dst -> src.copyTo(dst) } }
+        try {
+            val input = context.contentResolver.openInputStream(source.uri) ?: error("อ่านไฟล์ไม่ได้: $name")
+            val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
+            input.use { src -> output.use { dst -> src.copyTo(dst) } }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
     }
+}
+
+private fun uniqueDocumentName(folder: DocumentFile, requested: String): String {
+    if (folder.findFile(requested) == null) return requested
+    val dot = requested.lastIndexOf('.')
+    val base = if (dot > 0) requested.substring(0, dot) else requested
+    val ext = if (dot > 0) requested.substring(dot) else ""
+    var index = 1
+    while (folder.findFile("$base ($index)$ext") != null) index++
+    return "$base ($index)$ext"
 }
 
 private fun unzipDocument(context: android.content.Context, archive: DocumentFile, destination: DocumentFile): Int {
