@@ -102,12 +102,13 @@ class TelegramClientController(context: Context) {
     private suspend fun loadChats(td: TdClient) {
         try {
             val result = td.send(TdApi.GetChats(TdApi.ChatListMain(), 100))
-            val loaded = result.chatIds.mapNotNull { id ->
+            val loaded = mutableListOf<ChatItem>()
+            for (id in result.chatIds) {
                 try {
                     val chat = td.send(TdApi.GetChat(id))
-                    ChatItem(chat.id, chat.title)
+                    loaded.add(ChatItem(chat.id, chat.title))
                 } catch (_: Exception) {
-                    null
+                    // Skip a chat that could not be fetched; continue loading others.
                 }
             }
             _chats.value = loaded
