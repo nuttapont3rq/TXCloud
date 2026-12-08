@@ -698,16 +698,8 @@ private fun TXCloudApp() {
                     // Left Pane (Local)
                     MtFilePane(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .drawBehind {
-                                drawLine(
-                                    color = MtBorder,
-                                    start = Offset(size.width, 0f),
-                                    end = Offset(size.width, size.height),
-                                    strokeWidth = 1.dp.toPx()
-                                )
-                            },
+                            .weight(1f, fill = true)
+                            .fillMaxHeight(),
                         isActive = activePane == 0,
                         currentFolder = leftFolder,
                         canGoUp = leftFolder?.parentFile != null,
@@ -745,10 +737,18 @@ private fun TXCloudApp() {
                         }
                     )
 
+                    // Fixed center divider keeps both panes exactly equal in width.
+                    Spacer(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MtBorder)
+                    )
+
                     // Right Pane (TXCloud)
                     MtFilePane(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1f, fill = true)
                             .fillMaxHeight(),
                         isActive = activePane == 1,
                         currentFolder = rightFolder,
