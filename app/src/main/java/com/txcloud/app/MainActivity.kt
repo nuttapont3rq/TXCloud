@@ -198,7 +198,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                 }
                                 if (cutClipboard) {
                                     progressText = "กำลังลบต้นฉบับ"
-                                    val remaining = withContext(Dispatchers.IO) { clip.filterNot { it.delete() } }
+                                    val remaining = withContext(Dispatchers.IO) { clip.filterNot { deleteDocumentRecursively(it) } }
                                     onClipboardChange(emptyList())
                                     onCutClipboardChange(false)
                                     onRefresh()
@@ -365,9 +365,14 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     }
 }
 
-private fun deleteDocumentRecursively(document: DocumentFile) {
-    if (document.isDirectory) document.listFiles().forEach { child -> deleteDocumentRecursively(child) }
-    document.delete()
+private fun deleteDocumentRecursively(document: DocumentFile): Boolean {
+    if (document.isDirectory) {
+        val children = document.listFiles()
+        for (child in children) {
+            if (!deleteDocumentRecursively(child)) return false
+        }
+    }
+    return document.delete()
 }
 
 private fun uniqueDocumentName(folder: DocumentFile, requested: String): String {
