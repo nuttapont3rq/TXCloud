@@ -149,12 +149,12 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = {
                         val clip = clipboard
                         scope.launch {
-                            busy = true; progressText = "กำลังวางรายการ 0/\${clip.size}"
+                            busy = true; progressText = "กำลังวางรายการ 0/${clip.size}"
                             try {
-                                withContext(Dispatchers.IO) {
-                                    clip.forEachIndexed { index, item ->
+                                clip.forEachIndexed { index, item ->
+                                    progressText = "กำลังวางรายการ ${index + 1}/${clip.size}: ${item.name}"
+                                    withContext(Dispatchers.IO) {
                                         copyDocument(context, item, currentFolder ?: error("เลือกโฟลเดอร์ก่อน"))
-                                        progressText = "กำลังวางรายการ \${index + 1}/\${clip.size}"
                                     }
                                 }
                                 if (cutClipboard) withContext(Dispatchers.IO) {
@@ -213,11 +213,9 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     else scope.launch {
                         busy = true
                         try {
-                            withContext(Dispatchers.IO) {
-                                chosen.forEachIndexed { index, item ->
-                                    progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
-                                    copyDocument(context, item, otherFolder)
-                                }
+                            chosen.forEachIndexed { index, item ->
+                                progressText = "กำลังคัดลอก ${index + 1}/${chosen.size}: ${item.name}"
+                                withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                             }
                             onMessage("คัดลอกไปอีกฝั่งสำเร็จ ${chosen.size} รายการ")
                             selected = emptySet(); selectionMode = false; onRefresh()
@@ -232,11 +230,9 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     else scope.launch {
                         busy = true
                         try {
-                            withContext(Dispatchers.IO) {
-                                chosen.forEachIndexed { index, item ->
-                                    progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
-                                    copyDocument(context, item, otherFolder)
-                                }
+                            chosen.forEachIndexed { index, item ->
+                                progressText = "กำลังย้าย (คัดลอก) ${index + 1}/${chosen.size}: ${item.name}"
+                                withContext(Dispatchers.IO) { copyDocument(context, item, otherFolder) }
                             }
                             progressText = "คัดลอกครบแล้ว กำลังลบต้นฉบับ"
                             val removed = withContext(Dispatchers.IO) { chosen.count { it.delete() } }
