@@ -185,19 +185,31 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         else if (!busy) scope.launch {
                             busy = true
                             try {
-                                clip.forEachIndexed { index, item ->
-                                    progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
-                                    withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
+                                val created = mutableListOf<DocumentFile>()
+                                try {
+                                    clip.forEachIndexed { index, item ->
+                                        progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
+                                        val copied = withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
+                                        created.add(copied)
+                                    }
+                                } catch (e: Exception) {
+                                    withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
+                                    throw e
                                 }
                                 if (cutClipboard) {
-                                    val removed = withContext(Dispatchers.IO) { clip.count { it.delete() } }
-                                    if (removed != clip.size) error("คัดลอกแล้ว แต่ลบต้นฉบับได้ $removed/${clip.size} รายการ")
+                                    progressText = "กำลังลบต้นฉบับ"
+                                    val remaining = withContext(Dispatchers.IO) { clip.filterNot { it.delete() } }
+                                    onClipboardChange(emptyList())
+                                    onCutClipboardChange(false)
+                                    onRefresh()
+                                    onMessage(if (remaining.isEmpty()) "ย้ายรายการสำเร็จ" else "คัดลอกสำเร็จ แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ")
+                                } else {
+                                    onClipboardChange(emptyList())
+                                    onCutClipboardChange(false)
+                                    onRefresh()
+                                    onMessage("คัดลอก ${created.size} รายการสำเร็จ")
                                 }
-                                onClipboardChange(emptyList())
-                                onCutClipboardChange(false)
-                                onRefresh()
-                                onMessage("วางรายการสำเร็จ")
-                            } catch (e: Exception) { onMessage("วางไม่สมบูรณ์: ${e.message}") }
+                            } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
                             finally { busy = false; progressText = "" }
                         }
                     }, enabled = currentFolder != null && !busy) { Text("วางที่นี่") }
@@ -319,7 +331,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         dismissButton = { TextButton(onClick = { showRename = false }) { Text("ยกเลิก") } })
 }
 
-private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile) {
+private fun copyDocument(context: android.content.Context, source: DocumentFile, destination: DocumentFile): DocumentFile {
     require(source.uri != destination.uri) { "ไม่สามารถคัดลอกโฟลเดอร์เข้าไปในตัวเอง" }
     var ancestor: DocumentFile? = destination
     while (ancestor != null) {
@@ -330,18 +342,32 @@ private fun copyDocument(context: android.content.Context, source: DocumentFile,
     val name = uniqueDocumentName(destination, requestedName)
     if (source.isDirectory) {
         val target = destination.createDirectory(name) ?: error("สร้างโฟลเดอร์ไม่ได้: $name")
-        source.listFiles().forEach { child -> copyDocument(context, child, target) }
+        try {
+            source.listFiles().forEach { child -> copyDocument(context, child, target) }
+            return target
+        } catch (e: Exception) {
+            deleteDocumentRecursively(target)
+            throw e
+        }
     } else {
         val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("สร้างไฟล์ไม่ได้: $name")
         try {
             val input = context.contentResolver.openInputStream(source.uri) ?: error("อ่านไฟล์ไม่ได้: $name")
-            val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
-            input.use { src -> output.use { dst -> src.copyTo(dst) } }
+            input.use { src ->
+                val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
+                output.use { dst -> src.copyTo(dst) }
+            }
+            return target
         } catch (e: Exception) {
             target.delete()
             throw e
         }
     }
+}
+
+private fun deleteDocumentRecursively(document: DocumentFile) {
+    if (document.isDirectory) document.listFiles().forEach { child -> deleteDocumentRecursively(child) }
+    document.delete()
 }
 
 private fun uniqueDocumentName(folder: DocumentFile, requested: String): String {
