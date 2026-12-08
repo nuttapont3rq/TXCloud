@@ -153,6 +153,18 @@ class TelegramClientController(context: Context) {
         }
     }
 
+    fun deleteFile(item: ChatFileItem) {
+        val td = client ?: return
+        val chatId = _selectedChatId.value ?: return
+        scope.launch {
+            try {
+                td.send(TdApi.DeleteMessages(chatId, longArrayOf(item.messageId), true))
+                _transferStatus.value = "ลบข้อความไฟล์แล้ว"
+                loadChatFiles(td, chatId)
+            } catch (e: Exception) { _transferStatus.value = "ลบไม่สำเร็จ: " + (e.message ?: "ไม่ทราบสาเหตุ") }
+        }
+    }
+
     fun cancelTransfer() { transferJob?.cancel(); transferJob = null }
 
     fun submitPhone(phone: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) } catch (_: Exception) { _status.value = "ส่งหมายเลขไม่สำเร็จ กรุณาตรวจสอบหมายเลข" } } }
