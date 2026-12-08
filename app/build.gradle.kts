@@ -34,9 +34,5 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
-    // Telegram Client API (MTProto) - no bot required.
-    implementation("io.github.tdlib-android:core:0.1.3")
-    implementation("io.github.tdlib-android:ktx:0.1.3")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
