@@ -117,8 +117,22 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var renameValue by remember { mutableStateOf("") }
     var showRename by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<List<DocumentFile>?>(null) }
-    val entries = remember(currentFolder, refreshKey) { currentFolder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase() })?.toList().orEmpty() }
-    val chosen = entries.filter { it.uri.toString() in selected }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableIntStateOf(0) }
+    val allEntries = remember(currentFolder, refreshKey) { currentFolder?.listFiles()?.toList().orEmpty() }
+    val entries = remember(allEntries, searchQuery, sortMode) {
+        allEntries.filter { searchQuery.isBlank() || (it.name ?: "").contains(searchQuery.trim(), ignoreCase = true) }
+            .sortedWith(Comparator { first, second ->
+                val directoryOrder = second.isDirectory.compareTo(first.isDirectory)
+                if (directoryOrder != 0) directoryOrder else when (sortMode) {
+                    1 -> (second.name ?: "").compareTo(first.name ?: "", ignoreCase = true)
+                    2 -> second.length().compareTo(first.length())
+                    3 -> second.lastModified().compareTo(first.lastModified())
+                    else -> (first.name ?: "").compareTo(second.name ?: "", ignoreCase = true)
+                }
+            })
+    }
+    val chosen = allEntries.filter { it.uri.toString() in selected }
     Card(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF202B28)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
@@ -139,6 +153,19 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 }
                 OutlinedButton(onClick = { createName = ""; showCreate = true }, modifier = Modifier.weight(1f), enabled = currentFolder != null, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null); Spacer(Modifier.width(3.dp)); Text("สร้าง", maxLines = 1)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    placeholder = { Text("ค้นหาไฟล์", style = MaterialTheme.typography.bodySmall) }
+                )
+                TextButton(onClick = { sortMode = (sortMode + 1) % 4 }) {
+                    Text(when (sortMode) { 1 -> "ชื่อ ↓"; 2 -> "ขนาด"; 3 -> "วันที่"; else -> "ชื่อ ↑" }, maxLines = 1)
                 }
             }
             if (selectionMode) {
