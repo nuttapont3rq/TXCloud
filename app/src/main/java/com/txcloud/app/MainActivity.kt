@@ -25,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,15 +59,25 @@ private fun TXCloudApp() {
             refreshKey++
         }
     }
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(topBar = {
-            TopAppBar(title = { Text("TXCloud", fontWeight = FontWeight.Bold) }, actions = {
-                TextButton(onClick = { showTelegramDialog = true }) { Text("Telegram") }
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Color(0xFF78B9F2), secondary = Color(0xFF83C9B5),
+        background = Color(0xFF10151D), surface = Color(0xFF1A222D),
+        surfaceVariant = Color(0xFF263342)
+    )) {
+        Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+            TopAppBar(title = {
+                Column {
+                    Text("TXCloud", fontWeight = FontWeight.Bold)
+                    Text("Telegram  •  Local file manager", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }, actions = {
+                TextButton(onClick = { showTelegramDialog = true }) { Text("บัญชี") }
                 IconButton(onClick = { refreshKey++ }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
-            })
+            }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF151D27)))
         }) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 5.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 TelegramPane(Modifier.weight(1f), controller, currentFolder, onConnect = { showTelegramDialog = true }, onMessage = { message = it })
+                VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
                 LocalPane(Modifier.weight(1f), currentFolder, refreshKey, controller,
                     onChooseFolder = { folderPicker.launch(null) },
                     onOpenFolder = { currentFolder = it },
@@ -94,23 +105,27 @@ private fun TelegramPane(modifier: Modifier, controller: TelegramClientControlle
     var activeFile by remember { mutableStateOf<TelegramClientController.ChatFileItem?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     val selectedChat = chats.firstOrNull { it.id == selectedChatId }
-    Card(modifier.fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().padding(5.dp)) {
+    Card(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF192A3A)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Cloud, contentDescription = null)
+                Icon(Icons.Default.Cloud, contentDescription = null, tint = Color(0xFF78B9F2))
                 Spacer(Modifier.width(4.dp))
-                Text("Cloud", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("CLOUD", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Telegram storage", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
                 IconButton(onClick = { controller.refreshChats() }, enabled = stage == "READY") { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
             }
-            Text(status, style = MaterialTheme.typography.labelSmall, maxLines = 3)
+            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             if (stage != "READY") {
                 Spacer(Modifier.height(8.dp))
                 Text("เชื่อมต่อบัญชี Telegram เพื่อดูห้องที่คุณเป็นเจ้าของ")
                 Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("เข้าสู่ระบบ Telegram") }
             } else {
-                Text("ห้องของฉัน", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                LazyColumn(Modifier.fillMaxWidth().weight(0.42f)) {
+                Text("เลือกห้องแชต", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                LazyColumn(Modifier.fillMaxWidth().weight(0.34f)) {
                     items(chats, key = { it.id }) { chat ->
                         Row(Modifier.fillMaxWidth().clickable { controller.selectChat(chat.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Folder, contentDescription = null)
@@ -120,10 +135,11 @@ private fun TelegramPane(modifier: Modifier, controller: TelegramClientControlle
                 }
                 HorizontalDivider()
                 Text(selectedChat?.title ?: "เลือกห้อง Telegram", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("ไฟล์ในห้อง", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(Modifier.weight(1f)) {
                     items(files, key = { it.messageId }) { file ->
-                        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { activeFile = file; showMenu = true }, onLongClick = { activeFile = file; showMenu = true }).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { activeFile = file }, onLongClick = { activeFile = file; showMenu = true }).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null)
                             Column(Modifier.weight(1f).padding(start = 5.dp)) {
                                 Text(file.name, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
@@ -177,21 +193,33 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
     var showRename by remember { mutableStateOf(false) }
     val entries = remember(currentFolder, refreshKey) { currentFolder?.listFiles()?.sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase() })?.toList().orEmpty() }
     val chosen = entries.filter { it.uri.toString() in selected }
-    Card(modifier.fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().padding(5.dp)) {
+    Card(modifier.fillMaxHeight(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF202B28)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Folder, contentDescription = null)
+                Icon(Icons.Default.Folder, contentDescription = null, tint = Color(0xFF83C9B5))
                 Spacer(Modifier.width(4.dp))
-                Text("Local", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("LOCAL", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Device storage", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
                 IconButton(onClick = onGoUp, enabled = currentFolder?.parentFile != null) { Icon(Icons.Default.ArrowBack, contentDescription = "ขึ้น") }
             }
-            Text(currentFolder?.name ?: "ยังไม่ได้เลือกโฟลเดอร์", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            OutlinedButton(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, contentDescription = null); Text("เลือกโฟลเดอร์") }
-            OutlinedButton(onClick = { createName = ""; showCreate = true }, modifier = Modifier.fillMaxWidth(), enabled = currentFolder != null) { Icon(Icons.Default.CreateNewFolder, contentDescription = null); Text("สร้างโฟลเดอร์") }
+            Text(currentFolder?.name ?: "ยังไม่ได้เลือกโฟลเดอร์", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = onChooseFolder, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null); Spacer(Modifier.width(3.dp)); Text("เปิด", maxLines = 1)
+                }
+                OutlinedButton(onClick = { createName = ""; showCreate = true }, modifier = Modifier.weight(1f), enabled = currentFolder != null, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = null); Spacer(Modifier.width(3.dp)); Text("สร้าง", maxLines = 1)
+                }
+            }
             if (selectionMode) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("เลือก ${selected.size} รายการ", modifier = Modifier.weight(1f))
+                    Text("เลือก ${selected.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { selected = entries.map { it.uri.toString() }.toSet() }) { Text("ทั้งหมด") }
+                    TextButton(onClick = { if (selected.isNotEmpty()) showMenu = true }) { Text("จัดการ") }
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
             }
@@ -202,7 +230,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     val key = file.uri.toString()
                     val isSelected = key in selected
                     Row(Modifier.fillMaxWidth().combinedClickable(
-                        onClick = { if (selectionMode) selected = if (isSelected) selected - key else selected + key else if (file.isDirectory) onOpenFolder(file) else { selected = setOf(key); selectionMode = true; showMenu = true } },
+                        onClick = { if (selectionMode) selected = if (isSelected) selected - key else selected + key else if (file.isDirectory) onOpenFolder(file) else { selected = setOf(key); selectionMode = true } },
                         onLongClick = { selectionMode = true; selected = selected + key; showMenu = true }
                     ).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (file.isDirectory) Icons.Default.Folder else Icons.Default.FolderOpen, contentDescription = null)
