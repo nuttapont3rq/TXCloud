@@ -103,8 +103,9 @@ class TelegramClientController(context: Context) {
                     ensureActive()
                     if (!file.exists() || !file.isFile) continue
                     _transferStatus.value = "กำลังอัปโหลด " + file.name + " (" + (sent + 1) + "/" + sourceFiles.size + ")"
-                    val input = TdApi.InputMessageDocument(TdApi.InputFileLocal(file.absolutePath), null)
-                    td.send(TdApi.SendMessage(chatId, 0, null, null, null, input))
+                    val document = TdApi.InputDocument(TdApi.InputFileLocal(file.absolutePath), null, true)
+                    val input = TdApi.InputMessageDocument(document, null)
+                    td.send(TdApi.SendMessage(chatId, null, null, null, input))
                     sent++
                 }
                 _transferStatus.value = "อัปโหลดสำเร็จ " + sent + "/" + sourceFiles.size + " ไฟล์"
