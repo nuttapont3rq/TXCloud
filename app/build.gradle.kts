@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
     }
 
     buildFeatures { compose = true }
@@ -33,5 +33,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // Telegram Client API (MTProto) - no bot required.
+    implementation("io.github.tdlib-android:core:0.1.3")
+    implementation("io.github.tdlib-android:ktx:0.1.3")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
