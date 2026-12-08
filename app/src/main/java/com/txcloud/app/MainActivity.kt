@@ -352,11 +352,11 @@ private fun TXCloudApp() {
                 containerColor = MtBgMain,
                 topBar = {
                     Column {
-                        // 1. TOP APP BAR (50.dp exact height like MT Manager)
+                        // 1. TOP APP BAR (64.dp with a roomier MT Manager-style header)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(64.dp)
                                 .background(MtBgHeader)
                                 .drawBehind {
                                     drawLine(
@@ -375,6 +375,8 @@ private fun TXCloudApp() {
                                 CompactTopIconButton(
                                     icon = Icons.Default.Menu,
                                     contentDescription = "Open navigation drawer",
+                                    buttonSize = 48.dp,
+                                    iconSize = 25.dp,
                                     onClick = { scope.launch { drawerState.open() } }
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -1020,11 +1022,13 @@ private fun CompactTopIconButton(
     icon: ImageVector,
     contentDescription: String,
     tint: Color = MtTextBright,
+    buttonSize: androidx.compose.ui.unit.Dp = 38.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 21.dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(buttonSize)
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -1033,7 +1037,7 @@ private fun CompactTopIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
