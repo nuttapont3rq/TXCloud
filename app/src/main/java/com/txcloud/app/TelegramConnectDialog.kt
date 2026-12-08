@@ -78,7 +78,7 @@ fun TelegramConnectDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     "READY" -> {
-                        Text("เลือกห้องแชตส่วนตัวหรือกลุ่มที่ต้องการใช้เก็บไฟล์")
+                        Text("แสดงเฉพาะกลุ่มหรือช่องที่บัญชีนี้เป็นเจ้าของ")
                         TextButton(onClick = { controller.refreshChats() }) {
                             Text("รีเฟรชรายการห้องแชต")
                         }
