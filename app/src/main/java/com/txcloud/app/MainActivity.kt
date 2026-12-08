@@ -59,6 +59,7 @@ private fun TXCloudApp() {
     var message by remember { mutableStateOf<String?>(null) }
     var sharedClipboard by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var sharedCut by remember { mutableStateOf(false) }
+    var transferBusy by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
@@ -87,7 +88,7 @@ private fun TXCloudApp() {
                     onChooseFolder = null, onOpenFolder = { cloudFolder = it },
                     onGoUp = { cloudFolder?.parentFile?.let { cloudFolder = it } },
                     onRefresh = { refreshKey++ }, onMessage = { message = it },
-                    otherFolder = currentFolder, paneTitle = "CLOUD", paneSubtitle = "พื้นที่ภายในแอป", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it })
+                    otherFolder = currentFolder, paneTitle = "CLOUD", paneSubtitle = "พื้นที่ภายในแอป", clipboard = sharedClipboard, onClipboardChange = { sharedClipboard = it }, cutClipboard = sharedCut, onCutClipboardChange = { sharedCut = it }, transferBusy = transferBusy, onTransferBusyChange = { transferBusy = it })
                 VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
                 LocalPane(Modifier.weight(1f), currentFolder, refreshKey, 
                     onChooseFolder = { folderPicker.launch(null) }, onOpenFolder = { currentFolder = it },
@@ -103,13 +104,12 @@ private fun TXCloudApp() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String, clipboard: List<DocumentFile>, onClipboardChange: (List<DocumentFile>) -> Unit, cutClipboard: Boolean, onCutClipboardChange: (Boolean) -> Unit) {
+private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshKey: Int, onChooseFolder: (() -> Unit)?, onOpenFolder: (DocumentFile) -> Unit, onGoUp: () -> Unit, onRefresh: () -> Unit, onMessage: (String) -> Unit, otherFolder: DocumentFile?, paneTitle: String, paneSubtitle: String, clipboard: List<DocumentFile>, onClipboardChange: (List<DocumentFile>) -> Unit, cutClipboard: Boolean, onCutClipboardChange: (Boolean) -> Unit, transferBusy: Boolean, onTransferBusyChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showCreate by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var busy by remember { mutableStateOf(false) }
     var progressText by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -182,8 +182,8 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = {
                         val clip = clipboard
                         if (currentFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางก่อน")
-                        else if (!busy) scope.launch {
-                            busy = true
+                        else if (!transferBusy) scope.launch {
+                            transferBusy = true
                             try {
                                 val created = mutableListOf<DocumentFile>()
                                 try {
@@ -210,13 +210,13 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                                     onMessage("คัดลอก ${created.size} รายการสำเร็จ")
                                 }
                             } catch (e: Exception) { onMessage("วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}") }
-                            finally { busy = false; progressText = "" }
+                            finally { transferBusy = false; progressText = "" }
                         }
-                    }, enabled = currentFolder != null && !busy) { Text("วางที่นี่") }
-                    TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !busy) { Text("ล้าง") }
+                    }, enabled = currentFolder != null && !transferBusy) { Text("วางที่นี่") }
+                    TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !transferBusy) { Text("ล้าง") }
                 }
             }
-            if (busy) {
+            if (transferBusy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(progressText, style = MaterialTheme.typography.labelSmall)
             }
@@ -255,9 +255,9 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                 }) { Text("Share") }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
-                    else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
+                    else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
-                        busy = true
+                        transferBusy = true
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
@@ -270,15 +270,15 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ลบรายการที่คัดลอกค้างไว้แล้ว")
-                        } finally { busy = false; progressText = "" }
+                        } finally { transferBusy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("คัดลอกไปอีกฝั่ง") }
                 TextButton(onClick = {
                     if (otherFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน")
-                    else if (busy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
+                    else if (transferBusy) onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
                     else scope.launch {
-                        busy = true
+                        transferBusy = true
                         val created = mutableListOf<DocumentFile>()
                         try {
                             chosen.forEachIndexed { index, item ->
@@ -293,7 +293,7 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
                             onMessage("ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"} ต้นฉบับยังคงอยู่")
-                        } finally { busy = false; progressText = "" }
+                        } finally { transferBusy = false; progressText = "" }
                     }
                     showMenu = false
                 }) { Text("ย้ายไปอีกฝั่ง") }
