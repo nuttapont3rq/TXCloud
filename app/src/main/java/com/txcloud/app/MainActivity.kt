@@ -264,7 +264,7 @@ private fun TXCloudApp() {
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            "พื้นที่จัดเก็บ (STORAGE)",
+                            "STORAGE",
                             color = MtTextMuted,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -272,7 +272,7 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Cloud,
-                            label = "TXCloud Drive (หน้าต่างขวา)",
+                            label = "TXCloud Drive (Right Pane)",
                             active = activePane == 1,
                             onClick = {
                                 activePane = 1
@@ -282,7 +282,7 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Smartphone,
-                            label = "ที่เก็บข้อมูลภายใน (/sdcard)",
+                            label = "Internal Storage (/sdcard)",
                             active = activePane == 0,
                             onClick = {
                                 activePane = 0
@@ -292,7 +292,7 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Bookmark,
-                            label = "สร้างโฟลเดอร์ใหม่ในหน้าต่างที่เลือก",
+                            label = "Create folder in active pane",
                             active = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -304,7 +304,7 @@ private fun TXCloudApp() {
                         HorizontalDivider(color = MtBorder, modifier = Modifier.padding(vertical = 6.dp))
 
                         Text(
-                            "เครื่องมือ (TOOLS)",
+                            "TOOLS",
                             color = MtTextMuted,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -312,17 +312,17 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.SwapHoriz,
-                            label = "จัดการรายการที่เลือก (${activeSelectedCount})",
+                            label = "Manage selected (${activeSelectedCount})",
                             active = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 if (activeChosenFiles.isNotEmpty()) showActionDialog = true
-                                else message = "แตะที่ไอคอนไฟล์เพื่อเลือกหลายรายการก่อน"
+                                else message = "Tap file icons to select items first"
                             }
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Refresh,
-                            label = "รีเฟรชทั้งสองหน้าต่าง",
+                            label = "Refresh both panes",
                             active = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -331,16 +331,16 @@ private fun TXCloudApp() {
                         )
                         DrawerMenuItem(
                             icon = Icons.Default.Settings,
-                            label = "เปลี่ยนการเรียงลำดับไฟล์",
+                            label = "Change file sorting",
                             active = false,
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 sortMode = (sortMode + 1) % 4
-                                message = "เรียงลำดับตาม: " + when (sortMode) {
-                                    1 -> "ชื่อ (Z → A)"
-                                    2 -> "ขนาดไฟล์"
-                                    3 -> "วันที่แก้ไขล่าสุด"
-                                    else -> "ชื่อ (A → Z)"
+                                message = "Sort by: " + when (sortMode) {
+                                    1 -> "Name (Z → A)"
+                                    2 -> "File size"
+                                    3 -> "Last modified"
+                                    else -> "Name (A → Z)"
                                 }
                             }
                         )
@@ -371,10 +371,10 @@ private fun TXCloudApp() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Hamburger Button (ขีดสามขีด)
+                                // Hamburger menu button
                                 CompactTopIconButton(
                                     icon = Icons.Default.Menu,
-                                    contentDescription = "เมนูด้านซ้าย",
+                                    contentDescription = "Open navigation drawer",
                                     onClick = { scope.launch { drawerState.open() } }
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -386,9 +386,9 @@ private fun TXCloudApp() {
                                         fontWeight = FontWeight.SemiBold,
                                         lineHeight = 18.sp
                                     )
-                                    val sideText = if (activePane == 0) "ฝั่งซ้าย (L)" else "ฝั่งขวา (C)"
-                                    val subText = if (activeSelectedCount > 0) "$sideText • เลือก $activeSelectedCount รายการ"
-                                    else "$sideText • พร้อมใช้งาน"
+                                    val sideText = if (activePane == 0) "Left pane (L)" else "Right pane (C)"
+                                    val subText = if (activeSelectedCount > 0) "$sideText • $activeSelectedCount selected"
+                                    else "$sideText • Ready"
                                     Text(
                                         text = subText,
                                         color = MtAccentCyan,
@@ -401,7 +401,7 @@ private fun TXCloudApp() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CompactTopIconButton(
                                     icon = Icons.Default.Search,
-                                    contentDescription = "ค้นหา",
+                                    contentDescription = "Search",
                                     tint = if (showSearchBar || searchQuery.isNotEmpty()) MtAccentBlue else MtTextBright,
                                     onClick = {
                                         showSearchBar = !showSearchBar
@@ -410,13 +410,13 @@ private fun TXCloudApp() {
                                 )
                                 CompactTopIconButton(
                                     icon = Icons.Default.Refresh,
-                                    contentDescription = "รีเฟรช",
+                                    contentDescription = "Refresh",
                                     onClick = { refreshKey++ }
                                 )
                                 Box {
                                     CompactTopIconButton(
                                         icon = Icons.Default.MoreVert,
-                                        contentDescription = "ตัวเลือกเพิ่มเติม",
+                                        contentDescription = "More options",
                                         onClick = { showMoreMenu = true }
                                     )
                                     DropdownMenu(
@@ -425,15 +425,15 @@ private fun TXCloudApp() {
                                         containerColor = MtBgHeader
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("เลือกโฟลเดอร์ฝั่งซ้าย (L)", color = MtTextBright, fontSize = 13.sp) },
+                                            text = { Text("Choose local folder (L)", color = MtTextBright, fontSize = 13.sp) },
                                             onClick = { showMoreMenu = false; folderPicker.launch(null) }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("สร้างโฟลเดอร์ใหม่", color = MtTextBright, fontSize = 13.sp) },
+                                            text = { Text("Create new folder", color = MtTextBright, fontSize = 13.sp) },
                                             onClick = { showMoreMenu = false; createName = ""; showCreateDialog = true }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("เลือกทั้งหมดในหน้าต่างนี้", color = MtTextBright, fontSize = 13.sp) },
+                                            text = { Text("Select all in this pane", color = MtTextBright, fontSize = 13.sp) },
                                             onClick = {
                                                 showMoreMenu = false
                                                 if (activePane == 0) leftSelected = leftFiles.map { it.uri.toString() }.toSet()
@@ -441,7 +441,7 @@ private fun TXCloudApp() {
                                             }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("ยกเลิกการเลือกทั้งหมด", color = MtTextBright, fontSize = 13.sp) },
+                                            text = { Text("Clear selection", color = MtTextBright, fontSize = 13.sp) },
                                             onClick = {
                                                 showMoreMenu = false
                                                 leftSelected = emptySet()
@@ -473,7 +473,7 @@ private fun TXCloudApp() {
                                         onClick = { searchQuery = "" },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                     ) {
-                                        Text("ล้าง", color = MtAccentCyan, fontSize = 12.sp)
+                                        Text("Clear", color = MtAccentCyan, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -508,7 +508,7 @@ private fun TXCloudApp() {
                                         )
                                     },
                                 badge = "L:",
-                                pathText = buildDisplayPath(leftFolder, "/sdcard (แตะเลือก)"),
+                                pathText = buildDisplayPath(leftFolder, "/sdcard (tap to select)"),
                                 isActive = activePane == 0,
                                 onClick = {
                                     activePane = 0
@@ -558,13 +558,13 @@ private fun TXCloudApp() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${if (sharedCut) "ตัด" else "คัดลอก"} ${sharedClipboard.size} รายการ",
+                                    text = "${if (sharedCut) "Cut" else "Copy"} ${sharedClipboard.size} items",
                                     color = MtTextBright,
                                     fontSize = 11.sp,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = "วางที่นี่",
+                                    text = "Paste here",
                                     color = MtAccentBlue,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -572,7 +572,7 @@ private fun TXCloudApp() {
                                         .clickable {
                                             val destFolder = if (activePane == 0) leftFolder else rightFolder
                                             if (destFolder == null) {
-                                                message = "เลือกโฟลเดอร์ปลายทางก่อน"
+                                                message = "Choose a destination folder first"
                                             } else if (!transferBusy) {
                                                 val clip = sharedClipboard
                                                 scope.launch {
@@ -581,7 +581,7 @@ private fun TXCloudApp() {
                                                         val created = mutableListOf<DocumentFile>()
                                                         try {
                                                             clip.forEachIndexed { idx, item ->
-                                                                progressText = "กำลังวาง ${idx + 1}/${clip.size}: ${item.name}"
+                                                                progressText = "Pasting ${idx + 1}/${clip.size}: ${item.name}"
                                                                 val copied = withContext(Dispatchers.IO) { copyDocument(context, item, destFolder) }
                                                                 created.add(copied)
                                                             }
@@ -590,7 +590,7 @@ private fun TXCloudApp() {
                                                             throw e
                                                         }
                                                         if (sharedCut) {
-                                                            progressText = "กำลังลบต้นฉบับ"
+                                                            progressText = "Removing originals"
                                                             val remaining = withContext(Dispatchers.IO) { clip.filterNot { deleteDocumentRecursively(it) } }
                                                             sharedClipboard = remaining
                                                             sharedCut = remaining.isNotEmpty()
@@ -599,9 +599,9 @@ private fun TXCloudApp() {
                                                             sharedCut = false
                                                         }
                                                         refreshKey++
-                                                        message = "ดำเนินการสำเร็จ ${created.size} รายการ"
+                                                        message = "Completed ${created.size} items"
                                                     } catch (e: Exception) {
-                                                        message = "วางไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}"
+                                                        message = "Paste failed: ${e.message ?: "An error occurred"}"
                                                     } finally {
                                                         transferBusy = false
                                                         progressText = ""
@@ -612,7 +612,7 @@ private fun TXCloudApp() {
                                         .padding(horizontal = 8.dp)
                                 )
                                 Text(
-                                    text = "ล้าง",
+                                    text = "Clear",
                                     color = MtTextMuted,
                                     fontSize = 11.5.sp,
                                     modifier = Modifier
@@ -627,8 +627,11 @@ private fun TXCloudApp() {
                     }
                 },
                 bottomBar = {
-                    // 4. BOTTOM ACTION DOCK (58.dp reserved modular space with +Fn slots)
-                    Row(
+                    Column {
+                        // Reserved extension area for future tools
+                        Spacer(Modifier.fillMaxWidth().height(34.dp).background(MtBgMain))
+                        // 4. BOTTOM ACTION DOCK (58.dp reserved modular space with +Fn slots)
+                        Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp)
@@ -648,12 +651,12 @@ private fun TXCloudApp() {
                         // Primary Transfer Action Slot
                         DockSlotButton(
                             modifier = Modifier.weight(1f),
-                            tag = "⇄ โอนย้าย",
-                            subtitle = if (activeSelectedCount > 0) "ส่ง ($activeSelectedCount)" else "ซ้าย ↔ คลาวด์",
+                            tag = "⇄ Transfer",
+                            subtitle = if (activeSelectedCount > 0) "Transfer ($activeSelectedCount)" else "Local ↔ Cloud",
                             isPrimary = true,
                             onClick = {
                                 if (activeChosenFiles.isEmpty()) {
-                                    message = "แตะที่ไอคอนไฟล์เพื่อเลือกหลายรายการก่อนโอนย้าย"
+                                    message = "Tap file icons to select items before transferring"
                                 } else {
                                     showActionDialog = true
                                 }
@@ -664,24 +667,25 @@ private fun TXCloudApp() {
                         DockSlotButton(
                             modifier = Modifier.weight(1f),
                             tag = "+Fn 1",
-                            subtitle = "พื้นที่ว่าง",
+                            subtitle = "Reserved",
                             isPrimary = false,
-                            onClick = { message = "ช่องสำรองฟังก์ชัน 1 (+Fn 1) พร้อมสำหรับเพิ่มคำสั่งของคุณ" }
+                            onClick = { message = "Function slot 1 (+Fn 1) is reserved for a future action" }
                         )
                         DockSlotButton(
                             modifier = Modifier.weight(1f),
                             tag = "+Fn 2",
-                            subtitle = "พื้นที่ว่าง",
+                            subtitle = "Reserved",
                             isPrimary = false,
-                            onClick = { message = "ช่องสำรองฟังก์ชัน 2 (+Fn 2) พร้อมสำหรับเพิ่มคำสั่งของคุณ" }
+                            onClick = { message = "Function slot 2 (+Fn 2) is reserved for a future action" }
                         )
                         DockSlotButton(
                             modifier = Modifier.weight(1f),
                             tag = "+Fn 3",
-                            subtitle = "พื้นที่ว่าง",
+                            subtitle = "Reserved",
                             isPrimary = false,
-                            onClick = { message = "ช่องสำรองฟังก์ชัน 3 (+Fn 3) พร้อมสำหรับเพิ่มคำสั่งของคุณ" }
+                            onClick = { message = "Function slot 3 (+Fn 3) is reserved for a future action" }
                         )
+                    }
                     }
                 }
             ) { innerPadding ->
@@ -711,8 +715,7 @@ private fun TXCloudApp() {
                         selectedUris = leftSelected,
                         searchQuery = searchQuery,
                         sortMode = sortMode,
-                        emptyHint = "แตะเพื่อเลือกโฟลเดอร์
-ในเครื่อง (/sdcard)",
+                        emptyHint = "Tap to choose a folder\non this device (/sdcard)",
                         onPaneFocus = { activePane = 0 },
                         onEmptyAction = { folderPicker.launch(null) },
                         onGoUp = {
@@ -754,8 +757,7 @@ private fun TXCloudApp() {
                         selectedUris = rightSelected,
                         searchQuery = searchQuery,
                         sortMode = sortMode,
-                        emptyHint = "TXCloud Workspace
-โฟลเดอร์ว่างเปล่า",
+                        emptyHint = "TXCloud Workspace\nEmpty folder",
                         onPaneFocus = { activePane = 1 },
                         onEmptyAction = {
                             activePane = 1
@@ -800,13 +802,13 @@ private fun TXCloudApp() {
             AlertDialog(
                 onDismissRequest = { showActionDialog = false },
                 containerColor = MtBgHeader,
-                title = { Text("จัดการ ${activeChosenFiles.size} รายการ", color = MtTextBright, fontSize = 16.sp) },
+                title = { Text("Manage ${activeChosenFiles.size} items", color = MtTextBright, fontSize = 16.sp) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        DialogActionRow("คัดลอกไปอีกฝั่ง (${if (activePane == 0) "C:" else "L:"})") {
+                        DialogActionRow("Copy to other pane (${if (activePane == 0) "C:" else "L:"})") {
                             showActionDialog = false
                             if (destFolder == null) {
-                                message = "กรุณาเลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน"
+                                message = "Choose a destination folder in the other pane first"
                             } else if (!transferBusy) {
                                 val itemsToCopy = activeChosenFiles
                                 scope.launch {
@@ -814,16 +816,16 @@ private fun TXCloudApp() {
                                     val created = mutableListOf<DocumentFile>()
                                     try {
                                         itemsToCopy.forEachIndexed { idx, item ->
-                                            progressText = "กำลังคัดลอก ${idx + 1}/${itemsToCopy.size}: ${item.name}"
+                                            progressText = "Copying ${idx + 1}/${itemsToCopy.size}: ${item.name}"
                                             val copied = withContext(Dispatchers.IO) { copyDocument(context, item, destFolder) }
                                             created.add(copied)
                                         }
                                         if (activePane == 0) leftSelected = emptySet() else rightSelected = emptySet()
                                         refreshKey++
-                                        message = "คัดลอกสำเร็จ ${created.size} รายการ"
+                                        message = "Copied ${created.size} items"
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
-                                        message = "คัดลอกไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}"
+                                        message = "Copy failed: ${e.message ?: "An error occurred"}"
                                     } finally {
                                         transferBusy = false
                                         progressText = ""
@@ -831,10 +833,10 @@ private fun TXCloudApp() {
                                 }
                             }
                         }
-                        DialogActionRow("ย้ายไปอีกฝั่ง (${if (activePane == 0) "C:" else "L:"})") {
+                        DialogActionRow("Move to other pane (${if (activePane == 0) "C:" else "L:"})") {
                             showActionDialog = false
                             if (destFolder == null) {
-                                message = "กรุณาเลือกโฟลเดอร์ปลายทางอีกฝั่งก่อน"
+                                message = "Choose a destination folder in the other pane first"
                             } else if (!transferBusy) {
                                 val itemsToMove = activeChosenFiles
                                 scope.launch {
@@ -842,18 +844,18 @@ private fun TXCloudApp() {
                                     val created = mutableListOf<DocumentFile>()
                                     try {
                                         itemsToMove.forEachIndexed { idx, item ->
-                                            progressText = "กำลังย้าย ${idx + 1}/${itemsToMove.size}: ${item.name}"
+                                            progressText = "Moving ${idx + 1}/${itemsToMove.size}: ${item.name}"
                                             val copied = withContext(Dispatchers.IO) { copyDocument(context, item, destFolder) }
                                             created.add(copied)
                                         }
                                         val remaining = withContext(Dispatchers.IO) { itemsToMove.filterNot { deleteDocumentRecursively(it) } }
                                         if (activePane == 0) leftSelected = emptySet() else rightSelected = emptySet()
                                         refreshKey++
-                                        message = if (remaining.isEmpty()) "ย้ายสำเร็จ ${itemsToMove.size} รายการ"
-                                        else "คัดลอกครบแล้ว แต่ลบต้นฉบับไม่ได้ ${remaining.size} รายการ"
+                                        message = if (remaining.isEmpty()) "Moved ${itemsToMove.size} items"
+                                        else "Copied, but could not delete originals ${remaining.size} items"
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.IO) { created.asReversed().forEach { deleteDocumentRecursively(it) } }
-                                        message = "ย้ายไม่สำเร็จ: ${e.message ?: "เกิดข้อผิดพลาด"}"
+                                        message = "Move failed: ${e.message ?: "An error occurred"}"
                                     } finally {
                                         transferBusy = false
                                         progressText = ""
@@ -861,34 +863,34 @@ private fun TXCloudApp() {
                                 }
                             }
                         }
-                        DialogActionRow("Copy (เก็บไว้ในคลิปบอร์ด)") {
+                        DialogActionRow("Copy to clipboard") {
                             sharedClipboard = activeChosenFiles
                             sharedCut = false
                             showActionDialog = false
-                            message = "คัดลอก ${activeChosenFiles.size} รายการลงคลิปบอร์ดแล้ว"
+                            message = "Copied ${activeChosenFiles.size} items to clipboard"
                         }
-                        DialogActionRow("Cut (ตัดไว้ในคลิปบอร์ด)") {
+                        DialogActionRow("Cut to clipboard") {
                             sharedClipboard = activeChosenFiles
                             sharedCut = true
                             showActionDialog = false
-                            message = "เลือกย้าย ${activeChosenFiles.size} รายการแล้ว กด 'วางที่นี่' ในโฟลเดอร์ปลายทาง"
+                            message = "${activeChosenFiles.size} items are ready to move. Use Paste in the destination folder."
                         }
-                        DialogActionRow("เปลี่ยนชื่อ (Rename)") {
+                        DialogActionRow("Rename") {
                             showActionDialog = false
                             if (activeChosenFiles.size != 1) {
-                                message = "เปลี่ยนชื่อได้ครั้งละ 1 รายการ"
+                                message = "Rename one item at a time"
                             } else {
                                 renameTarget = activeChosenFiles.first()
                                 renameValue = renameTarget?.name.orEmpty()
                                 showRenameDialog = true
                             }
                         }
-                        DialogActionRow("แชร์ไฟล์ (Share)") {
+                        DialogActionRow("Share") {
                             showActionDialog = false
                             if (activeChosenFiles.size == 1) shareDocument(context, activeChosenFiles.first())
-                            else message = "แชร์ได้ครั้งละ 1 รายการ"
+                            else message = "Share one item at a time"
                         }
-                        DialogActionRow("ลบรายการที่เลือก (Delete)", textColor = Color(0xFFE06C75)) {
+                        DialogActionRow("Delete selected items", textColor = Color(0xFFE06C75)) {
                             pendingDelete = activeChosenFiles
                             showActionDialog = false
                         }
@@ -896,7 +898,7 @@ private fun TXCloudApp() {
                 },
                 confirmButton = {
                     TextButton(onClick = { showActionDialog = false }) {
-                        Text("ปิด", color = MtAccentCyan)
+                        Text("Close", color = MtAccentCyan)
                     }
                 }
             )
@@ -907,8 +909,8 @@ private fun TXCloudApp() {
             AlertDialog(
                 onDismissRequest = { pendingDelete = null },
                 containerColor = MtBgHeader,
-                title = { Text("ยืนยันการลบ", color = MtTextBright) },
-                text = { Text("ต้องการลบ ${pendingDelete!!.size} รายการใช่หรือไม่?", color = MtTextPrimary) },
+                title = { Text("Confirm deletion", color = MtTextBright) },
+                text = { Text("Delete ${pendingDelete!!.size} items?", color = MtTextPrimary) },
                 confirmButton = {
                     TextButton(onClick = {
                         val targets = pendingDelete.orEmpty()
@@ -920,18 +922,18 @@ private fun TXCloudApp() {
                                     val removed = withContext(Dispatchers.IO) { targets.count { deleteDocumentRecursively(it) } }
                                     if (activePane == 0) leftSelected = emptySet() else rightSelected = emptySet()
                                     refreshKey++
-                                    message = "ลบแล้ว $removed/${targets.size} รายการ"
+                                    message = "Deleted $removed/${targets.size} items"
                                 } catch (e: Exception) {
-                                    message = "ลบไม่สำเร็จ: ${e.message}"
+                                    message = "Delete failed: ${e.message}"
                                 } finally {
                                     transferBusy = false
                                 }
                             }
                         }
-                    }) { Text("ลบ", color = Color(0xFFE06C75)) }
+                    }) { Text("Delete", color = Color(0xFFE06C75)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDelete = null }) { Text("ยกเลิก", color = MtTextPrimary) }
+                    TextButton(onClick = { pendingDelete = null }) { Text("Cancel", color = MtTextPrimary) }
                 }
             )
         }
@@ -942,12 +944,12 @@ private fun TXCloudApp() {
             AlertDialog(
                 onDismissRequest = { showCreateDialog = false },
                 containerColor = MtBgHeader,
-                title = { Text("สร้างโฟลเดอร์ใหม่", color = MtTextBright) },
+                title = { Text("Create new folder", color = MtTextBright) },
                 text = {
                     OutlinedTextField(
                         value = createName,
                         onValueChange = { createName = it },
-                        label = { Text("ชื่อโฟลเดอร์") },
+                        label = { Text("Folder name") },
                         singleLine = true
                     )
                 },
@@ -955,13 +957,13 @@ private fun TXCloudApp() {
                     TextButton(onClick = {
                         val ok = createName.isNotBlank() && !createName.contains("/") &&
                                 targetDir?.createDirectory(createName.trim()) != null
-                        message = if (ok) "สร้างโฟลเดอร์สำเร็จ" else "สร้างโฟลเดอร์ไม่สำเร็จ (ตรวจสอบว่าเลือกโฟลเดอร์หลักแล้ว)"
+                        message = if (ok) "Folder created" else "Could not create folder. Check that a destination folder is selected."
                         showCreateDialog = false
                         refreshKey++
-                    }) { Text("สร้าง", color = MtAccentBlue) }
+                    }) { Text("Create", color = MtAccentBlue) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCreateDialog = false }) { Text("ยกเลิก", color = MtTextPrimary) }
+                    TextButton(onClick = { showCreateDialog = false }) { Text("Cancel", color = MtTextPrimary) }
                 }
             )
         }
@@ -971,12 +973,12 @@ private fun TXCloudApp() {
             AlertDialog(
                 onDismissRequest = { showRenameDialog = false },
                 containerColor = MtBgHeader,
-                title = { Text("เปลี่ยนชื่อ", color = MtTextBright) },
+                title = { Text("Rename", color = MtTextBright) },
                 text = {
                     OutlinedTextField(
                         value = renameValue,
                         onValueChange = { renameValue = it },
-                        label = { Text("ชื่อใหม่") },
+                        label = { Text("New name") },
                         singleLine = true
                     )
                 },
@@ -984,14 +986,14 @@ private fun TXCloudApp() {
                     TextButton(onClick = {
                         val ok = renameValue.isNotBlank() && !renameValue.contains("/") &&
                                 renameTarget?.renameTo(renameValue.trim()) == true
-                        message = if (ok) "เปลี่ยนชื่อสำเร็จ" else "เปลี่ยนชื่อไม่สำเร็จ"
+                        message = if (ok) "Rename successful" else "Rename failed"
                         showRenameDialog = false
                         if (activePane == 0) leftSelected = emptySet() else rightSelected = emptySet()
                         refreshKey++
-                    }) { Text("บันทึก", color = MtAccentBlue) }
+                    }) { Text("Save", color = MtAccentBlue) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showRenameDialog = false }) { Text("ยกเลิก", color = MtTextPrimary) }
+                    TextButton(onClick = { showRenameDialog = false }) { Text("Cancel", color = MtTextPrimary) }
                 }
             )
         }
@@ -1005,7 +1007,7 @@ private fun TXCloudApp() {
                 text = { Text(message.orEmpty(), color = MtTextPrimary, fontSize = 13.sp) },
                 confirmButton = {
                     TextButton(onClick = { message = null }) {
-                        Text("ตกลง", color = MtAccentBlue)
+                        Text("OK", color = MtAccentBlue)
                     }
                 }
             )
@@ -1169,7 +1171,7 @@ private fun MtFilePane(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Reply,
-                                    contentDescription = "ย้อนกลับ",
+                                    contentDescription = "Go up",
                                     tint = MtTextMuted,
                                     modifier = Modifier.size(17.dp)
                                 )
@@ -1177,7 +1179,7 @@ private fun MtFilePane(
                             Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("..", color = MtTextBright, fontSize = 12.5.sp, lineHeight = 15.sp)
-                                Text("กลับไปโฟลเดอร์ก่อนหน้า", color = MtTextMuted, fontSize = 10.sp, lineHeight = 12.sp)
+                                Text("Go to parent folder", color = MtTextMuted, fontSize = 10.sp, lineHeight = 12.sp)
                             }
                         }
                     }
@@ -1187,7 +1189,7 @@ private fun MtFilePane(
                 items(sortedFiles, key = { it.uri.toString() }) { file ->
                     val uriKey = file.uri.toString()
                     val isSelected = uriKey in selectedUris
-                    val name = file.name ?: "ไม่มีชื่อ"
+                    val name = file.name ?: "Unnamed"
                     val (iconVec, iconTint, iconBg) = resolveFileVisuals(file)
 
                     Row(
@@ -1254,7 +1256,7 @@ private fun MtFilePane(
                                 lineHeight = 15.sp
                             )
                             val metaText = if (file.isDirectory) {
-                                "โฟลเดอร์ • ${formatTime(file.lastModified())}"
+                                "Folder • ${formatTime(file.lastModified())}"
                             } else {
                                 "${formatSize(file.length())} • ${formatTime(file.lastModified())}"
                             }
@@ -1394,7 +1396,7 @@ private fun BasicSearchInput(
             .padding(horizontal = 8.dp, vertical = 5.dp),
         decorationBox = { innerTextField ->
             if (query.isEmpty()) {
-                Text("พิมพ์ชื่อไฟล์เพื่อค้นหา...", color = MtTextMuted, fontSize = 12.sp)
+                Text("Search file names...", color = MtTextMuted, fontSize = 12.sp)
             }
             innerTextField()
         }
@@ -1438,16 +1440,16 @@ private fun formatTime(millis: Long): String {
 }
 
 private fun copyDocument(context: Context, source: DocumentFile, destination: DocumentFile): DocumentFile {
-    require(source.uri != destination.uri) { "ไม่สามารถคัดลอกโฟลเดอร์เข้าไปในตัวเอง" }
+    require(source.uri != destination.uri) { "Cannot copy a folder into itself" }
     var ancestor: DocumentFile? = destination
     while (ancestor != null) {
-        require(ancestor.uri != source.uri) { "ไม่สามารถคัดลอกโฟลเดอร์เข้าไปในโฟลเดอร์ย่อยของตัวเอง" }
+        require(ancestor.uri != source.uri) { "Cannot copy a folder into its own subfolder" }
         ancestor = ancestor.parentFile
     }
     val requestedName = source.name ?: "item"
     val name = uniqueDocumentName(destination, requestedName)
     if (source.isDirectory) {
-        val target = destination.createDirectory(name) ?: error("สร้างโฟลเดอร์ไม่ได้: $name")
+        val target = destination.createDirectory(name) ?: error("Could not create folder: $name")
         try {
             source.listFiles().forEach { child -> copyDocument(context, child, target) }
             return target
@@ -1456,11 +1458,11 @@ private fun copyDocument(context: Context, source: DocumentFile, destination: Do
             throw e
         }
     } else {
-        val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("สร้างไฟล์ไม่ได้: $name")
+        val target = destination.createFile(source.type ?: "application/octet-stream", name) ?: error("Could not create file: $name")
         try {
-            val input = context.contentResolver.openInputStream(source.uri) ?: error("อ่านไฟล์ไม่ได้: $name")
+            val input = context.contentResolver.openInputStream(source.uri) ?: error("Could not read file: $name")
             input.use { src ->
-                val output = context.contentResolver.openOutputStream(target.uri) ?: error("เขียนไฟล์ไม่ได้: $name")
+                val output = context.contentResolver.openOutputStream(target.uri) ?: error("Could not write file: $name")
                 output.use { dst -> src.copyTo(dst) }
             }
             return target
@@ -1497,7 +1499,7 @@ private fun openDocument(context: Context, file: DocumentFile) {
             setDataAndType(file.uri, file.type ?: "*/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "เปิดด้วย"))
+        context.startActivity(Intent.createChooser(intent, "Open with"))
     } catch (_: Exception) { }
 }
 
@@ -1508,7 +1510,7 @@ private fun shareDocument(context: Context, file: DocumentFile) {
             putExtra(Intent.EXTRA_STREAM, file.uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "แชร์ไฟล์"))
+        context.startActivity(Intent.createChooser(intent, "Share file"))
     } catch (_: Exception) { }
 }
 
