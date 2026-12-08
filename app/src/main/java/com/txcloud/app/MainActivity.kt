@@ -317,15 +317,21 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
         confirmButton = {
             TextButton(onClick = {
                 val itemsToDelete = pendingDelete.orEmpty()
-                scope.launch {
-                    try {
-                        val removed = withContext(Dispatchers.IO) { itemsToDelete.count { it.delete() } }
-                        onMessage("ลบแล้ว $removed/${itemsToDelete.size} รายการ")
-                        selected = emptySet(); selectionMode = false; onRefresh()
-                    } catch (e: Exception) { onMessage("ลบไม่สำเร็จ: ${e.message}") }
+                if (transferBusy) {
+                    onMessage("กำลังทำงานอยู่ กรุณารอสักครู่")
+                } else {
+                    pendingDelete = null
+                    scope.launch {
+                        onTransferBusyChange(true)
+                        try {
+                            val removed = withContext(Dispatchers.IO) { itemsToDelete.count { deleteDocumentRecursively(it) } }
+                            onMessage("ลบแล้ว $removed/${itemsToDelete.size} รายการ")
+                            selected = emptySet(); selectionMode = false; onRefresh()
+                        } catch (e: Exception) { onMessage("ลบไม่สำเร็จ: ${e.message}") }
+                        finally { onTransferBusyChange(false) }
+                    }
                 }
-                pendingDelete = null
-            }) { Text("ลบ") }
+            }, enabled = !transferBusy) { Text("ลบ") }
         },
         dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("ยกเลิก") } }
     )
