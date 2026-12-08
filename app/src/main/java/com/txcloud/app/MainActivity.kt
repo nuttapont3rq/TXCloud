@@ -170,6 +170,34 @@ private fun LocalPane(modifier: Modifier, currentFolder: DocumentFile?, refreshK
                     TextButton(onClick = { selected = emptySet(); selectionMode = false }) { Text("ยกเลิก") }
                 }
             }
+            if (clipboard.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${if (cutClipboard) "ตัด" else "คัดลอก"} ${clipboard.size} รายการ", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = {
+                        val clip = clipboard
+                        if (currentFolder == null) onMessage("เลือกโฟลเดอร์ปลายทางก่อน")
+                        else if (!busy) scope.launch {
+                            busy = true
+                            try {
+                                clip.forEachIndexed { index, item ->
+                                    progressText = "กำลังวาง ${index + 1}/${clip.size}: ${item.name}"
+                                    withContext(Dispatchers.IO) { copyDocument(context, item, currentFolder) }
+                                }
+                                if (cutClipboard) {
+                                    val removed = withContext(Dispatchers.IO) { clip.count { it.delete() } }
+                                    if (removed != clip.size) error("คัดลอกแล้ว แต่ลบต้นฉบับได้ $removed/${clip.size} รายการ")
+                                }
+                                onClipboardChange(emptyList())
+                                onCutClipboardChange(false)
+                                onRefresh()
+                                onMessage("วางรายการสำเร็จ")
+                            } catch (e: Exception) { onMessage("วางไม่สมบูรณ์: ${e.message}") }
+                            finally { busy = false; progressText = "" }
+                        }
+                    }, enabled = currentFolder != null && !busy) { Text("วางที่นี่") }
+                    TextButton(onClick = { onClipboardChange(emptyList()); onCutClipboardChange(false) }, enabled = !busy) { Text("ล้าง") }
+                }
+            }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(progressText, style = MaterialTheme.typography.labelSmall)
