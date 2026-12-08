@@ -87,6 +87,68 @@ class TelegramClientController(context: Context) {
         } catch (_: Exception) { _files.value = emptyList(); _status.value = "โหลดรายการไฟล์จากห้องนี้ไม่สำเร็จ" }
         finally { _loadingFiles.value = false }
     }
+    private val _transferStatus = MutableStateFlow("")
+    val transferStatus: StateFlow<String> = _transferStatus.asStateFlow()
+    private var transferJob: Job? = null
+
+    fun uploadFiles(chatId: Long, sourceFiles: List<File>) {
+        val td = client ?: run { _transferStatus.value = "ยังไม่ได้เชื่อมต่อ Telegram"; return }
+        if (sourceFiles.isEmpty()) return
+        transferJob?.cancel()
+        transferJob = scope.launch {
+            var sent = 0
+            try {
+                for (file in sourceFiles) {
+                    ensureActive()
+                    if (!file.exists() || !file.isFile) continue
+                    _transferStatus.value = "กำลังอัปโหลด " + file.name + " (" + (sent + 1) + "/" + sourceFiles.size + ")"
+                    val input = TdApi.InputMessageDocument(TdApi.InputFileLocal(file.absolutePath), null)
+                    td.send(TdApi.SendMessage(chatId, 0, null, null, null, input))
+                    sent++
+                }
+                _transferStatus.value = "อัปโหลดสำเร็จ " + sent + "/" + sourceFiles.size + " ไฟล์"
+                loadChatFiles(td, chatId)
+            } catch (e: CancellationException) {
+                _transferStatus.value = "ยกเลิกการอัปโหลดแล้ว"
+                throw e
+            } catch (e: Exception) {
+                _transferStatus.value = "อัปโหลดไม่สำเร็จ: " + (e.message ?: "ตรวจสอบการเชื่อมต่อ")
+            }
+        }
+    }
+
+    fun downloadFiles(fileItems: List<ChatFileItem>, destination: File, onFinished: (String) -> Unit) {
+        val td = client ?: run { onFinished("ยังไม่ได้เชื่อมต่อ Telegram"); return }
+        if (fileItems.isEmpty()) return
+        transferJob?.cancel()
+        transferJob = scope.launch {
+            var saved = 0
+            try {
+                for ((index, item) in fileItems.withIndex()) {
+                    ensureActive()
+                    _transferStatus.value = "กำลังดาวน์โหลด " + item.name + " (" + (index + 1) + "/" + fileItems.size + ")"
+                    val downloaded = td.send(TdApi.DownloadFile(item.fileId, 32, 0, 0, true))
+                    val source = File(downloaded.local.path)
+                    if (!source.exists() || !source.isFile) throw IllegalStateException("ไม่พบไฟล์ที่ดาวน์โหลด: " + item.name)
+                    val safeName = item.name.replace("/", "_").ifBlank { "file_" + item.messageId }
+                    val target = File(destination, safeName)
+                    source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    saved++
+                }
+                _transferStatus.value = "ดาวน์โหลดสำเร็จ " + saved + "/" + fileItems.size + " ไฟล์"
+                withContext(Dispatchers.Main) { onFinished(_transferStatus.value) }
+            } catch (e: CancellationException) {
+                _transferStatus.value = "ยกเลิกการดาวน์โหลดแล้ว"
+                throw e
+            } catch (e: Exception) {
+                _transferStatus.value = "ดาวน์โหลดไม่สำเร็จ: " + (e.message ?: "ตรวจสอบพื้นที่จัดเก็บ")
+                withContext(Dispatchers.Main) { onFinished(_transferStatus.value) }
+            }
+        }
+    }
+
+    fun cancelTransfer() { transferJob?.cancel(); transferJob = null }
+
     fun submitPhone(phone: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) } catch (_: Exception) { _status.value = "ส่งหมายเลขไม่สำเร็จ กรุณาตรวจสอบหมายเลข" } } }
     fun submitCode(code: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.CheckAuthenticationCode(code.trim())) } catch (_: Exception) { _status.value = "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่" } } }
     fun submitPassword(password: String) { val td = client ?: return; scope.launch { try { td.send(TdApi.CheckAuthenticationPassword(password)) } catch (_: Exception) { _status.value = "รหัสผ่านยืนยันสองขั้นตอนไม่ถูกต้อง" } } }
